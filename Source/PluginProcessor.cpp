@@ -47,6 +47,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout MisterArpProcessor::createLa
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "arp_bpm", 1 }, "Arp Tempo", NormalisableRange<float> (60.0f, 200.0f, 1.0f), 128.0f,
                                                   AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " BPM"; })));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "arp_bars", 1 }, "MIDI Bars", StringArray { "1 bar", "2 bars", "4 bars", "8 bars" }, 2));
+    // 1.4 MORPH: the whole sound drifts between two states over 1-16 bars, locked to the song (the SQ presets)
+    auto bip = AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (roundToInt (v * 100.0f)) + "%"; });
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "morph_bars", 2 }, "Morph Cycle", StringArray { "Off", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "morph_curve", 2 }, "Morph Curve", StringArray { "Sweep", "Ramp", "Steps", "Random" }, 0));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "morph_cut", 2 }, "Morph Filter", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, bip));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "morph_reso", 2 }, "Morph Resonance", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, bip));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "morph_shape", 2 }, "Morph Shape", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, bip));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "morph_env", 2 }, "Morph Envelope", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, bip));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "morph_drive", 2 }, "Morph Drive", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "morph_fx", 2 }, "Morph Space", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
     return l;
 }
 
@@ -57,6 +67,10 @@ MisterArpProcessor::MisterArpProcessor()
     tully::licence ("Mister Arp");   // purchase activation (TullyLicence.h)
 
     reader.attach (apvts);
+    pMorphBars = apvts.getRawParameterValue ("morph_bars"); pMorphCurve = apvts.getRawParameterValue ("morph_curve");
+    pMorphCut = apvts.getRawParameterValue ("morph_cut"); pMorphReso = apvts.getRawParameterValue ("morph_reso");
+    pMorphShape = apvts.getRawParameterValue ("morph_shape"); pMorphEnv = apvts.getRawParameterValue ("morph_env");
+    pMorphDrive = apvts.getRawParameterValue ("morph_drive"); pMorphFx = apvts.getRawParameterValue ("morph_fx");
     pOn = apvts.getRawParameterValue ("arp_on"); pMode = apvts.getRawParameterValue ("arp_mode"); pRate = apvts.getRawParameterValue ("arp_rate");
     pOct = apvts.getRawParameterValue ("arp_oct"); pGate = apvts.getRawParameterValue ("arp_gate"); pSwing = apvts.getRawParameterValue ("arp_swing");
     pSteps = apvts.getRawParameterValue ("arp_steps"); pLatch = apvts.getRawParameterValue ("arp_latch"); pKey = apvts.getRawParameterValue ("arp_key");
@@ -93,6 +107,39 @@ marp::Settings MisterArpProcessor::currentSettings() const
     return s;
 }
 
+// MORPH: 0..1 along the cycle (song-locked while playing), then the sound is pushed towards its second state
+void MisterArpProcessor::applyMorph (tsyn::Params& p, tsyn::FxParams& f, bool playing, double ppq, double bpm, int n)
+{
+    static const double barsOf[] = { 0, 1, 2, 4, 8, 16 };
+    const int mb = juce::jlimit (0, 5, (int) pMorphBars->load());
+    if (mb == 0) { morphNow.store (-1.0f); return; }
+    const double cyc = barsOf[mb] * 4.0;   // beats
+    double beat;
+    if (playing) beat = ppq;
+    else { morphFreeBeats += (double) n / getSampleRate() * bpm / 60.0; beat = morphFreeBeats; }
+    const double ph = std::fmod (juce::jmax (0.0, beat), cyc) / cyc;
+    float m = 0.0f;
+    switch ((int) pMorphCurve->load())
+    {
+        case 1:  m = (float) ph; break;                                                               // ramp up, then back
+        case 2:  m = (float) std::floor (ph * 4.0) / 3.0f; break;                                     // 4 steps per cycle
+        case 3:  { const uint32_t k = (uint32_t) (int64_t) std::floor (beat / 4.0) * 2654435761u;     // a new state every bar
+                   m = (float) ((k >> 8) & 0xffff) / 65535.0f; break; }
+        default: m = (float) (0.5 - 0.5 * std::cos (ph * juce::MathConstants<double>::twoPi)); break; // sweep there and back
+    }
+    morphSm += 0.25f * (m - morphSm);   // a step lands over a few blocks, not as a click
+    m = morphSm;
+    p.cutoff = juce::jlimit (30.0f, 20000.0f, p.cutoff * std::pow (2.0f, m * pMorphCut->load() * 4.0f));
+    p.reso = juce::jlimit (0.0f, 0.95f, p.reso + m * pMorphReso->load() * 0.6f);
+    for (auto& sh : p.shape) sh = juce::jlimit (0.0f, 1.0f, sh + m * pMorphShape->load());
+    p.fltEnv = juce::jlimit (-1.0f, 1.0f, p.fltEnv + m * pMorphEnv->load());
+    const float dr = m * pMorphDrive->load();
+    if (dr > 0.0f) { if (f.driveType == tsyn::DOff) f.driveType = tsyn::DSoft; f.drive = juce::jlimit (0.0f, 1.0f, f.drive + dr); }
+    const float sp = m * pMorphFx->load();
+    f.delayMix = juce::jlimit (0.0f, 1.0f, f.delayMix + 0.35f * sp); f.reverbMix = juce::jlimit (0.0f, 1.0f, f.reverbMix + 0.3f * sp);
+    morphNow.store (m);
+}
+
 void MisterArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     if (! tully::licence().ok()) { buffer.clear(); midi.clear(); return; }   // not activated yet: silent
@@ -114,6 +161,7 @@ void MisterArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     tsyn::Params p; tsyn::FxParams f;
     const double lfoBeats = reader.read (p, f, bpm);
+    applyMorph (p, f, playing, ppq, bpm, n);
     engine.setParams (p, f);
     engine.setLfoSync (lfoBeats > 0.0 && playing, ppq, lfoBeats);
 

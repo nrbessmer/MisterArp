@@ -64,7 +64,13 @@ public:
     std::atomic<double> tempo { 128.0 };
     std::atomic<bool> hostTempo { false };
 
+    std::atomic<float> morphNow { -1.0f };   // MORPH position 0..1 for the editor (-1 = off)
+
 private:
+    void applyMorph (tsyn::Params&, tsyn::FxParams&, bool playing, double ppq, double bpm, int n);
+    std::atomic<float>* pMorphBars = nullptr, * pMorphCurve = nullptr, * pMorphCut = nullptr, * pMorphReso = nullptr,
+                      * pMorphShape = nullptr, * pMorphEnv = nullptr, * pMorphDrive = nullptr, * pMorphFx = nullptr;
+    double morphFreeBeats = 0.0; float morphSm = 0.0f;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     tsyn::ParamReader reader;
     std::array<std::atomic<uint32_t>, marp::kMaxSteps> steps;

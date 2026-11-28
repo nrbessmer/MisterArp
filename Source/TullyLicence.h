@@ -35,6 +35,12 @@ public:
        #ifndef TULLY_FORCE_UNLICENSED
         testHarness = juce::PluginHostType::jucePlugInClientCurrentWrapperType == juce::AudioProcessor::wrapperType_Undefined;
        #endif
+       #if defined (TULLY_QA_UNLOCK) && TULLY_QA_UNLOCK
+        // internal QA builds only (cmake -DCMAKE_CXX_FLAGS=-DTULLY_QA_UNLOCK=1, in build-qa/): no activation needed so the
+        // test host can exercise the real AU/VST3. The marker lets the release scripts refuse to ship such a binary.
+        static volatile const char* qaMarker = "TULLY-QA-UNLOCKED-NOT-FOR-RELEASE";
+        testHarness = qaMarker != nullptr;
+       #endif
         check();
     }
 

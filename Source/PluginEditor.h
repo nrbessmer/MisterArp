@@ -72,7 +72,8 @@ public:
     tui::Scope scope;
     juce::TextButton arpTab { "ARP" }, soundTab { "SOUND" };
     tui::Toggle arpOn, latch;
-    tui::Choice mode, rate, key, scale, bars;
+    tui::Choice mode, rate, key, scale, bars, morphBars, morphCurve;
+    std::vector<tui::Knob*> morphKnobs;
     std::vector<std::unique_ptr<tui::Knob>> knobs;
     tui::Knob *oct = nullptr, *gate = nullptr, *swing = nullptr, *numSteps = nullptr, *velKeys = nullptr, *bpm = nullptr;
     std::vector<tui::Knob*> quick;
@@ -83,6 +84,7 @@ public:
     juce::MidiKeyboardComponent keyboard;
     juce::TooltipWindow tooltips { this, 500 };
     int page = 0;
-    juce::Rectangle<int> rPattern, rScale, rQuick, rGrid, rTop;
+    juce::Rectangle<int> rPattern, rScale, rQuick, rGrid, rTop, rMorph, rMorphBar;
+    float shownMorph = -2.0f;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MisterArpEditor)
 };

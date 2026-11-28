@@ -176,41 +176,83 @@ namespace marp
 
         // ------------------------------------------------------------------ NEW IN 1.2
         { "Afterlife Arc", "Melodic Techno", "Dark saw pluck climbing in triplets; long dotted echoes. Hold a minor chord.",
-          "osc1_wave=Saw osc1_unison=2 osc1_detune=0.18 osc2_wave=Pulse osc2_oct=-1 osc2_level=0.3 flt_type=LP_12 cutoff=700 reso=0.4 flt_env=0.5 flt_d=0.22 flt_s=0 amp_d=0.3 amp_s=0 amp_r=0.3 delay=0.4 delay_time=1/8D delay_fb=0.55 reverb=0.45 reverb_size=0.85 width=1.2"
+          "osc1_wave=Saw osc1_unison=2 osc1_detune=0.18 osc2_wave=Pulse osc2_oct=-1 osc2_level=0.3 flt_type=LP_12 cutoff=700 reso=0.4 flt_env=0.5 flt_d=0.22 flt_s=0 amp_d=0.3 amp_s=0 amp_r=0.3 delay=0.4 delay_time=1/8D delay_fb=0.55 reverb=0.45 reverb_size=0.85 width=1.2 "
           "arp_mode=Up arp_rate=1/8T arp_oct=2 arp_gate=0.5 steps=X,x,x,o,x,x,X,x,x,o,x,x volume=-4.9" },
         { "Rolling Minor Sixteenths", "Melodic Techno", "Hypnotic 16th sequence with a skipped step that keeps it moving.",
-          "osc1_wave=Saw cutoff=520 reso=0.55 flt_env=0.55 flt_d=0.14 flt_s=0 flt_key=0.6 amp_d=0.2 amp_s=0 amp_r=0.12 delay=0.3 delay_time=1/16D delay_fb=0.5 reverb=0.3"
+          "osc1_wave=Saw cutoff=520 reso=0.55 flt_env=0.55 flt_d=0.14 flt_s=0 flt_key=0.6 amp_d=0.2 amp_s=0 amp_r=0.12 delay=0.3 delay_time=1/16D delay_fb=0.5 reverb=0.3 "
           "arp_mode=Up/Down arp_rate=1/16 arp_oct=1 arp_gate=0.45 steps=X,x,.,x,x,x,.,x,X,x,.,x,x,o,x,. volume=2.2" },
         { "Sunrise Bells", "Melodic & Ambient", "FM bells in random order with probability, like wind chimes over a pad.",
-          "osc1_wave=FM fm_ratio=3:1 osc1_shape=0.35 osc2_wave=Sine osc2_oct=1 osc2_level=0.3 cutoff=12000 flt_env=0 amp_d=1.2 amp_s=0 amp_r=1.0 chorus=0.25 delay=0.35 delay_time=1/4D delay_fb=0.45 reverb=0.6 reverb_size=0.9 width=1.3"
+          "osc1_wave=FM fm_ratio=3:1 osc1_shape=0.35 osc2_wave=Sine osc2_oct=1 osc2_level=0.3 cutoff=12000 flt_env=0 amp_d=1.2 amp_s=0 amp_r=1.0 chorus=0.25 delay=0.35 delay_time=1/4D delay_fb=0.45 reverb=0.6 reverb_size=0.9 width=1.3 "
           "arp_mode=Random arp_rate=1/8 arp_oct=3 arp_gate=0.8 steps=X,xp70,op60,x,Xp80,.,xp70,o volume=-9.3" },
         { "Kalimba Walk", "Afro & Organic", "Wooden sine pluck stepping up and down with a light shuffle.",
-          "osc1_wave=Sine osc1_level=0.9 osc2_wave=Triangle osc2_oct=2 osc2_level=0.25 cutoff=4000 flt_env=0.3 flt_d=0.08 flt_s=0 amp_d=0.35 amp_s=0 amp_r=0.25 reverb=0.3 reverb_size=0.5"
+          "osc1_wave=Sine osc1_level=0.9 osc2_wave=Triangle osc2_oct=2 osc2_level=0.25 cutoff=4000 flt_env=0.3 flt_d=0.08 flt_s=0 amp_d=0.35 amp_s=0 amp_r=0.25 reverb=0.3 reverb_size=0.5 "
           "arp_mode=Up/Down arp_rate=1/16 arp_oct=2 arp_gate=0.6 arp_swing=0.25 steps=X,x,o,x,x,o,X,x,o,x,x,o,x,x,o,x volume=-4.9" },
         { "Afro House Guitar", "Afro & Organic", "Muted plucked-string figure with off-beat accents and a 1/8 shuffle.",
-          "osc1_wave=Pulse osc1_shape=0.25 osc2_wave=Saw osc2_level=0.3 osc2_fine=6 flt_type=Band cutoff=1500 reso=0.35 flt_env=0.4 flt_d=0.1 flt_s=0 amp_d=0.18 amp_s=0 amp_r=0.1 chorus=0.2 delay=0.2 delay_time=1/8 delay_fb=0.3 reverb=0.25"
+          "osc1_wave=Pulse osc1_shape=0.25 osc2_wave=Saw osc2_level=0.3 osc2_fine=6 flt_type=Band cutoff=1500 reso=0.35 flt_env=0.4 flt_d=0.1 flt_s=0 amp_d=0.18 amp_s=0 amp_r=0.1 chorus=0.2 delay=0.2 delay_time=1/8 delay_fb=0.3 reverb=0.25 "
           "arp_mode=As_Played arp_rate=1/16 arp_oct=1 arp_gate=0.4 arp_swing=0.3 steps=x,.,X,x,.,x,X,.,x,.,X,x,.,x,X,o volume=3.5" },
         { "Balafon Run", "Afro & Organic", "Bright mallet tone running through the chord with ratchets on the turn.",
-          "osc1_wave=Triangle osc1_level=0.85 osc2_wave=Sine osc2_semi=12 osc2_level=0.35 cutoff=6000 flt_env=0.25 flt_d=0.07 flt_s=0 amp_d=0.22 amp_s=0 amp_r=0.15 reverb=0.3"
+          "osc1_wave=Triangle osc1_level=0.85 osc2_wave=Sine osc2_semi=12 osc2_level=0.35 cutoff=6000 flt_env=0.25 flt_d=0.07 flt_s=0 amp_d=0.22 amp_s=0 amp_r=0.15 reverb=0.3 "
           "arp_mode=Converge arp_rate=1/16 arp_oct=2 arp_gate=0.5 steps=X,x,x,x,X,x,xr2,x,X,x,x,x,X,x,xr3,o volume=-2.0" },
         { "Tension Ostinato", "Cinematic", "Low staccato strings-like pulse for trailers; accents every third step.",
-          "osc1_wave=Saw osc1_unison=3 osc1_detune=0.2 osc2_wave=Saw osc2_oct=-1 osc2_level=0.5 flt_type=LP_12 cutoff=1100 reso=0.15 flt_env=0.35 flt_d=0.15 flt_s=0.1 amp_d=0.2 amp_s=0.2 amp_r=0.12 reverb=0.4 reverb_size=0.85 width=1.2"
+          "osc1_wave=Saw osc1_unison=3 osc1_detune=0.2 osc2_wave=Saw osc2_oct=-1 osc2_level=0.5 flt_type=LP_12 cutoff=1100 reso=0.15 flt_env=0.35 flt_d=0.15 flt_s=0.1 amp_d=0.2 amp_s=0.2 amp_r=0.12 reverb=0.4 reverb_size=0.85 width=1.2 "
           "arp_mode=Thumb arp_rate=1/16 arp_oct=1 arp_gate=0.55 steps=X,x,x,X,x,x,X,x,x,X,x,x,X,x,X,x volume=-4.8" },
         { "Harp Glissando", "Cinematic", "Fast up-down sweep across four octaves, like a harp run into a chorus.",
-          "osc1_wave=Triangle osc2_wave=Sine osc2_oct=1 osc2_level=0.3 cutoff=7000 flt_env=0.2 flt_d=0.1 flt_s=0 amp_d=0.6 amp_s=0 amp_r=0.6 reverb=0.55 reverb_size=0.85 width=1.2"
+          "osc1_wave=Triangle osc2_wave=Sine osc2_oct=1 osc2_level=0.3 cutoff=7000 flt_env=0.2 flt_d=0.1 flt_s=0 amp_d=0.6 amp_s=0 amp_r=0.6 reverb=0.55 reverb_size=0.85 width=1.2 "
           "arp_mode=Up/Down arp_rate=1/32 arp_oct=4 arp_gate=0.9 steps=X,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x volume=-10.6" },
         { "Breakbeat Stabs", "Breaks & DnB", "Syncopated chord stabs on a breakbeat grid. Hold a 7th chord.",
-          "osc1_wave=Square osc1_unison=3 osc1_detune=0.25 osc2_wave=Saw osc2_level=0.4 cutoff=1800 reso=0.3 flt_env=0.5 flt_d=0.12 flt_s=0 amp_d=0.15 amp_s=0 amp_r=0.1 reverb=0.2"
+          "osc1_wave=Square osc1_unison=3 osc1_detune=0.25 osc2_wave=Saw osc2_level=0.4 cutoff=1800 reso=0.3 flt_env=0.5 flt_d=0.12 flt_s=0 amp_d=0.15 amp_s=0 amp_r=0.1 reverb=0.2 "
           "arp_mode=Chord arp_rate=1/16 arp_oct=1 arp_gate=0.4 steps=X,.,.,x,.,.,X,.,.,x,.,X,.,.,x,. volume=-4.0" },
         { "Liquid Roller", "Breaks & DnB", "Soft Rhodes-like FM arp for liquid drum & bass at 170.",
-          "osc1_wave=FM fm_ratio=1:1 osc1_shape=0.25 osc2_wave=Sine osc2_level=0.4 cutoff=5000 flt_env=0.15 amp_d=0.5 amp_s=0.2 amp_r=0.4 chorus=0.35 delay=0.25 delay_time=1/8D reverb=0.4 width=1.2"
+          "osc1_wave=FM fm_ratio=1:1 osc1_shape=0.25 osc2_wave=Sine osc2_level=0.4 cutoff=5000 flt_env=0.15 amp_d=0.5 amp_s=0.2 amp_r=0.4 chorus=0.35 delay=0.25 delay_time=1/8D reverb=0.4 width=1.2 "
           "arp_mode=Pinky arp_rate=1/16 arp_oct=2 arp_gate=0.7 steps=X,x,o,x,x,o,x,x,X,x,o,x,x,o,x,o volume=-9.4" },
         { "Lo-Fi Tape Keys", "Lo-Fi", "Dusty, slightly detuned keys rolling through the chord with a lazy swing.",
-          "osc1_wave=Triangle osc1_level=0.8 osc2_wave=Square osc2_level=0.15 osc2_fine=-12 noise=0.04 cutoff=2400 reso=0.1 flt_env=0.2 flt_d=0.3 flt_s=0.2 amp_d=0.6 amp_s=0.2 amp_r=0.5 lfo_rate=0.6 lfo_pitch=0.04 chorus=0.3 reverb=0.3"
+          "osc1_wave=Triangle osc1_level=0.8 osc2_wave=Square osc2_level=0.15 osc2_fine=-12 noise=0.04 cutoff=2400 reso=0.1 flt_env=0.2 flt_d=0.3 flt_s=0.2 amp_d=0.6 amp_s=0.2 amp_r=0.5 lfo_rate=0.6 lfo_pitch=0.04 chorus=0.3 reverb=0.3 "
           "arp_mode=As_Played arp_rate=1/8 arp_oct=1 arp_gate=0.8 arp_swing=0.4 steps=X,x,x,o,x,x,x,o volume=-3.7" },
         { "Lo-Fi Music Box", "Lo-Fi", "Small, warm music box with skipped notes, made for chill beats.",
-          "osc1_wave=Sine osc1_level=0.8 osc2_wave=Sine osc2_oct=2 osc2_level=0.2 noise=0.03 cutoff=3500 flt_env=0.1 amp_d=0.7 amp_s=0 amp_r=0.6 lfo_rate=0.5 lfo_pitch=0.03 reverb=0.4 reverb_size=0.6"
+          "osc1_wave=Sine osc1_level=0.8 osc2_wave=Sine osc2_oct=2 osc2_level=0.2 noise=0.03 cutoff=3500 flt_env=0.1 amp_d=0.7 amp_s=0 amp_r=0.6 lfo_rate=0.5 lfo_pitch=0.03 reverb=0.4 reverb_size=0.6 "
           "arp_mode=Down arp_rate=1/8 arp_oct=2 arp_gate=0.7 arp_swing=0.2 steps=X,x,xp60,x,o,x,xp70,. volume=-4.8" },
+
+        // ------------------------------------------------------------------ SQ TECHNO MORPHING (new in 1.4): driving sequences whose sound morphs over the bars
+        { "SQ Techno Trance", "SQ Techno Morphing", "Driving supersaw sequence with octave and fifth jumps; the filter, resonance and space swell over 4 bars. Hold a minor chord.",
+          "osc1_wave=SuperSaw osc1_detune=0.3 osc2_wave=Saw osc2_oct=-1 osc2_level=0.35 cutoff=700 reso=0.35 flt_env=0.5 flt_d=0.18 flt_s=0.05 amp_d=0.25 amp_s=0.1 amp_r=0.15 delay=0.25 delay_time=1/8D delay_fb=0.4 reverb=0.25 arp_mode=Up arp_rate=1/16 arp_oct=2 arp_gate=0.5 steps=X,x,x+12,x,X,x,_,x,X,x,x+7,x,X,xr2,x+12,x morph_bars=4_bars morph_curve=Sweep morph_cut=0.55 morph_reso=0.3 morph_env=0.3 morph_fx=0.4 volume=-2.0" },
+        { "SQ Techno Trance Lift", "SQ Techno Morphing", "The Techno Trance sequence as a 16-bar lift: it opens, brightens and widens all the way, then starts again.",
+          "osc1_wave=SuperSaw osc1_detune=0.35 osc2_wave=Saw osc2_oct=-1 osc2_level=0.3 cutoff=550 reso=0.3 flt_env=0.5 flt_d=0.18 flt_s=0.05 amp_d=0.25 amp_s=0.1 amp_r=0.15 delay=0.2 delay_time=1/8D delay_fb=0.4 reverb=0.2 width=1.2 arp_mode=Up arp_rate=1/16 arp_oct=3 arp_gate=0.5 steps=X,x,x+12,x,X,x,x+7,x,X,x,x+12,x,X,xr2,xr3,x+12 morph_bars=16_bars morph_curve=Ramp morph_cut=0.7 morph_reso=0.2 morph_fx=0.6 volume=-1.7" },
+        { "SQ Acid Morph", "SQ Techno Morphing", "Squelchy acid line with slides and octave drops; resonance and drive climb every 2 bars.",
+          "voice_mode=Legato glide=0.05 osc1_wave=Saw cutoff=380 reso=0.75 flt_env=0.7 flt_d=0.2 flt_s=0 flt_key=0.3 drive_type=Soft drive=0.35 delay=0.15 delay_time=1/16D arp_mode=As_Played arp_rate=1/16 arp_oct=1 arp_gate=0.7 steps=X,x,x+12,o,X,_,x,x-12,X,x,x+12,o,X,x_,_,x morph_bars=2_bars morph_curve=Ramp morph_cut=0.6 morph_reso=0.25 morph_drive=0.4 volume=-2.0" },
+        { "SQ Rolling Berlin", "SQ Techno Morphing", "Endless 16th Berlin-school sequence; the filter and waveshape travel over 8 bars.",
+          "osc1_wave=Saw osc2_wave=Square osc2_oct=-1 osc2_level=0.4 cutoff=600 reso=0.3 flt_env=0.45 flt_d=0.15 flt_s=0 amp_d=0.2 amp_s=0 amp_r=0.12 delay=0.3 delay_time=1/8D delay_fb=0.45 reverb=0.2 arp_mode=Up arp_rate=1/16 arp_oct=2 arp_gate=0.5 steps=x,x,x,x,X,x,x,x,x,x,x,x,X,x,x,x morph_bars=8_bars morph_curve=Sweep morph_cut=0.7 morph_env=0.3 morph_shape=0.3 volume=-2.0" },
+        { "SQ Hypnotic Pulse", "SQ Techno Morphing", "Pulse sequence with rests that pull the groove; pulse width and filter step through four states.",
+          "osc1_wave=Pulse osc1_shape=0.3 cutoff=900 reso=0.25 flt_env=0.35 flt_d=0.12 flt_s=0.05 amp_d=0.18 amp_s=0 delay=0.25 delay_time=1/8D reverb=0.2 arp_mode=Converge arp_rate=1/16 arp_oct=1 arp_gate=0.5 steps=X,.,x,x,.,x,X,.,x,.,x,x,X,.,xr2,. morph_bars=4_bars morph_curve=Steps morph_shape=0.5 morph_cut=0.4 morph_fx=0.3 volume=-1.4" },
+        { "SQ Peak Time Stab", "SQ Techno Morphing", "Syncopated peak-time chord stabs; each bar lands on a new filter and drive setting.",
+          "osc1_wave=Square osc1_unison=3 osc1_detune=0.2 osc2_wave=Saw osc2_level=0.4 cutoff=1200 reso=0.3 flt_env=0.5 flt_d=0.1 flt_s=0 amp_d=0.15 amp_s=0 amp_r=0.1 drive_type=Hard drive=0.2 reverb=0.2 arp_mode=Chord arp_rate=1/16 arp_oct=1 arp_gate=0.35 steps=X,.,.,x,.,.,X,.,.,x,.,.,X,.,x,. morph_bars=2_bars morph_curve=Random morph_cut=0.4 morph_drive=0.3 volume=-4.1" },
+        { "SQ Dark Rumble", "SQ Techno Morphing", "Low, driven rolling sequence for dark techno; the low end growls open and closed over 4 bars.",
+          "osc1_wave=Saw osc2_wave=Saw osc2_oct=-1 osc2_level=0.6 sub_level=0.3 cutoff=300 reso=0.4 flt_env=0.5 flt_d=0.2 flt_s=0.05 amp_d=0.2 amp_s=0.1 drive_type=Soft drive=0.4 arp_mode=Down arp_rate=1/16 arp_oct=1 arp_gate=0.55 steps=X,x,o,x,X,x,o,x,X,x,o,x,X,xr2,o,x morph_bars=4_bars morph_curve=Sweep morph_cut=0.5 morph_reso=0.3 morph_drive=0.3 volume=-0.2" },
+        { "SQ Trance Gate Morph", "SQ Techno Morphing", "Gated supersaw sequence that builds over 8 bars: brighter and wider every bar, then back to the start.",
+          "osc1_wave=SuperSaw osc1_detune=0.45 cutoff=2500 reso=0.1 flt_env=0.2 amp_d=0.1 amp_s=0.6 amp_r=0.08 delay=0.2 delay_time=1/8D reverb=0.3 width=1.2 arp_mode=Up arp_rate=1/16 arp_oct=2 arp_gate=0.4 steps=X,x,.,x,X,.,x,x,X,x,.,x,X,.,x,x morph_bars=8_bars morph_curve=Ramp morph_cut=0.6 morph_fx=0.5 volume=-1.6" },
+        { "SQ Melodic Techno Arc", "SQ Techno Morphing", "Up and down through three octaves with fifths and octaves in the pattern; a 16-bar arc of filter, shape and space.",
+          "osc1_wave=Saw osc1_unison=2 osc1_detune=0.15 osc2_wave=Pulse osc2_oct=-1 osc2_level=0.3 cutoff=800 reso=0.3 flt_env=0.45 flt_d=0.25 flt_s=0.1 amp_d=0.3 amp_s=0.1 delay=0.35 delay_time=1/4D delay_fb=0.45 reverb=0.35 arp_mode=Up/Down arp_rate=1/16 arp_oct=3 arp_gate=0.55 steps=X,x,x,x+7,x,x,X,x,x,x+12,x,x,X,x,x+7,x morph_bars=16_bars morph_curve=Sweep morph_cut=0.6 morph_shape=0.3 morph_fx=0.4 volume=-3.6" },
+        { "SQ Minimal Blip Morph", "SQ Techno Morphing", "Sparse FM blips with chance on every other step; the tone changes every bar.",
+          "osc1_wave=FM osc1_shape=0.2 fm_ratio=2:1 cutoff=3000 flt_env=0.2 amp_d=0.12 amp_s=0 amp_r=0.1 delay=0.3 delay_time=1/8D delay_fb=0.4 reverb=0.25 arp_mode=Random arp_rate=1/16 arp_oct=2 arp_gate=0.5 steps=X,.,xp60,.,x,.,.,xp50,X,.,xp70,.,x,.,xr2p50,. morph_bars=4_bars morph_curve=Random morph_shape=0.6 morph_fx=0.4 volume=3.0" },
+        { "SQ Rave Hoover Seq", "SQ Techno Morphing", "Fat detuned rave sequence with octave leaps; it sweeps darker and drier, then back, every 2 bars.",
+          "osc1_wave=Saw osc1_unison=5 osc1_detune=0.6 osc2_wave=Saw osc2_oct=-1 osc2_level=0.5 cutoff=1500 reso=0.2 flt_env=0.2 amp_s=0.8 amp_r=0.15 reverb=0.25 arp_mode=Up arp_rate=1/8 arp_oct=1 arp_gate=0.9 steps=X,x,x+12,x,X,x,x-12,x morph_bars=2_bars morph_curve=Sweep morph_cut=-0.4 morph_drive=0.3 volume=-5.7" },
+        { "SQ Industrial Grind", "SQ Techno Morphing", "Folded, distorted ratchet sequence; the fold and filter rip open across every bar.",
+          "osc1_wave=Fold osc1_shape=0.6 cutoff=1100 reso=0.4 flt_env=0.4 flt_d=0.1 flt_s=0.05 amp_d=0.15 amp_s=0.05 drive_type=Hard drive=0.4 arp_mode=As_Played arp_rate=1/16 arp_oct=1 arp_gate=0.5 steps=X,x,xr2,x,X,.,x,xr3,X,x,xr2,.,X,x,xr4,x morph_bars=1_bar morph_curve=Ramp morph_shape=0.4 morph_cut=0.4 volume=0.1" },
+        { "SQ Offbeat Bassline", "SQ Techno Morphing", "Offbeat 16th bass sequence, rests on every kick; it breathes open over 4 bars.",
+          "osc1_wave=Saw osc2_wave=Square osc2_oct=-1 osc2_level=0.5 cutoff=450 reso=0.35 flt_env=0.5 flt_d=0.12 flt_s=0 amp_d=0.15 amp_s=0 amp_r=0.08 arp_mode=Up arp_rate=1/16 arp_oct=1 arp_gate=0.5 steps=.,x,X,x,.,x,X,x,.,x,X,x,.,x,X,x morph_bars=4_bars morph_curve=Sweep morph_cut=0.5 morph_env=0.3 volume=5.4" },
+        { "SQ Euphoric Morph", "SQ Techno Morphing", "Three-octave supersaw cascade that rises into a wash over 16 bars - the breakdown in one note.",
+          "osc1_wave=SuperSaw osc1_detune=0.45 osc2_wave=Saw osc2_oct=1 osc2_level=0.15 cutoff=1500 flt_env=0.4 flt_d=0.3 flt_s=0.1 amp_d=0.35 amp_s=0.05 amp_r=0.3 delay=0.3 delay_time=1/8D reverb=0.4 reverb_size=0.85 arp_mode=Up arp_rate=1/16 arp_oct=3 arp_gate=0.6 steps=X,x,x,x,X,x,x,x,X,x,x,x,X,x,xr2,xr3 morph_bars=16_bars morph_curve=Ramp morph_cut=0.5 morph_fx=0.5 volume=-4.4" },
+        { "SQ Psy Roller", "SQ Techno Morphing", "Psytrance roller: rests on the kick, tight 16ths between; the filter snaps a little wider every bar.",
+          "osc1_wave=Saw cutoff=700 reso=0.5 flt_env=0.6 flt_d=0.1 flt_s=0 amp_d=0.12 amp_s=0 amp_r=0.06 drive_type=Soft drive=0.2 arp_mode=As_Played arp_rate=1/16 arp_oct=1 arp_gate=0.6 steps=.,x,x,x,.,x,x,x,.,x,x,x,.,x,x,x morph_bars=1_bar morph_curve=Sweep morph_cut=0.35 morph_reso=0.25 volume=6.0" },
+        { "SQ Detroit Chords", "SQ Techno Morphing", "Swinging Detroit chord sequence in fifths; the chords open and fall back into the echoes over 8 bars.",
+          "osc1_wave=Square osc1_unison=3 osc1_detune=0.2 osc2_wave=Saw osc2_semi=7 osc2_level=0.4 cutoff=900 reso=0.25 flt_env=0.45 flt_d=0.2 flt_s=0.1 amp_d=0.3 amp_s=0.1 delay=0.3 delay_time=1/8D reverb=0.3 arp_mode=Chord arp_rate=1/8 arp_oct=1 arp_gate=0.5 arp_swing=0.25 steps=X,.,x,.,.,x,.,x morph_bars=8_bars morph_curve=Sweep morph_cut=0.5 morph_fx=0.4 volume=-9.6" },
+        { "SQ Glitch Ratchet", "SQ Techno Morphing", "Random ratchets and stutters; the shape and filter jump to a new place every bar.",
+          "osc1_wave=Square cutoff=2000 reso=0.2 flt_env=0.3 flt_d=0.1 amp_d=0.15 amp_s=0 amp_r=0.08 delay=0.2 delay_time=1/16 arp_mode=Random arp_rate=1/16 arp_oct=2 arp_gate=0.45 steps=Xr2,x,.,xr3,x,.,Xr4,x,x,.,xr2,x,Xr3,.,x,xr4 morph_bars=2_bars morph_curve=Random morph_cut=0.5 morph_shape=0.5 volume=2.9" },
+        { "SQ Warehouse Pluck", "SQ Techno Morphing", "Thumb-style pluck sequence for warehouse techno; four filter states per 4 bars.",
+          "osc1_wave=Triangle osc2_wave=Saw osc2_level=0.4 cutoff=1000 reso=0.2 flt_env=0.5 flt_d=0.15 flt_s=0 amp_d=0.2 amp_s=0 amp_r=0.12 delay=0.25 delay_time=1/8D reverb=0.25 arp_mode=Thumb arp_rate=1/16 arp_oct=2 arp_gate=0.5 steps=X,x,x,X,x,x,X,x,x,X,x,x,X,x,X,x morph_bars=4_bars morph_curve=Steps morph_cut=0.5 morph_reso=0.3 volume=-1.0" },
+        { "SQ Afterhours Drift", "SQ Techno Morphing", "Slow dotted-eighth sequence falling through two octaves; a 16-bar drift of filter, shape and long echoes.",
+          "osc1_wave=Pulse osc1_shape=0.25 osc2_wave=Saw osc2_oct=-1 osc2_level=0.3 cutoff=650 reso=0.3 flt_env=0.4 flt_d=0.3 flt_s=0.1 amp_d=0.4 amp_s=0.1 amp_r=0.3 delay=0.4 delay_time=1/8D delay_fb=0.55 reverb=0.4 arp_mode=Down arp_rate=1/8D arp_oct=2 arp_gate=0.6 morph_bars=16_bars morph_curve=Sweep morph_cut=0.6 morph_shape=0.4 morph_fx=0.4 volume=-0.7" },
+        { "SQ Hard Techno Drive", "SQ Techno Morphing", "Relentless driven 16ths for hard techno; drive and filter build through every bar.",
+          "osc1_wave=Saw osc1_unison=3 osc1_detune=0.25 cutoff=1400 reso=0.3 flt_env=0.5 flt_d=0.08 flt_s=0 amp_d=0.12 amp_s=0.05 amp_r=0.06 drive_type=Hard drive=0.5 arp_mode=Up arp_rate=1/16 arp_oct=1 arp_gate=0.4 steps=X,x,X,x,X,x,X,x,X,x,X,x,X,xr2,X,xr3 morph_bars=1_bar morph_curve=Ramp morph_cut=0.3 morph_drive=0.3 volume=0.9" },
         };
         return p;
     }
