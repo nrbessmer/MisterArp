@@ -253,6 +253,32 @@ namespace marp
           "osc1_wave=Pulse osc1_shape=0.25 osc2_wave=Saw osc2_oct=-1 osc2_level=0.3 cutoff=650 reso=0.3 flt_env=0.4 flt_d=0.3 flt_s=0.1 amp_d=0.4 amp_s=0.1 amp_r=0.3 delay=0.4 delay_time=1/8D delay_fb=0.55 reverb=0.4 arp_mode=Down arp_rate=1/8D arp_oct=2 arp_gate=0.6 morph_bars=16_bars morph_curve=Sweep morph_cut=0.6 morph_shape=0.4 morph_fx=0.4 volume=-0.7" },
         { "SQ Hard Techno Drive", "SQ Techno Morphing", "Relentless driven 16ths for hard techno; drive and filter build through every bar.",
           "osc1_wave=Saw osc1_unison=3 osc1_detune=0.25 cutoff=1400 reso=0.3 flt_env=0.5 flt_d=0.08 flt_s=0 amp_d=0.12 amp_s=0.05 amp_r=0.06 drive_type=Hard drive=0.5 arp_mode=Up arp_rate=1/16 arp_oct=1 arp_gate=0.4 steps=X,x,X,x,X,x,X,x,X,x,X,x,X,xr2,X,xr3 morph_bars=1_bar morph_curve=Ramp morph_cut=0.3 morph_drive=0.3 volume=0.9" },
+
+        // ------------------------------------------------------------------ GRITTY & DRIVING (1.6)
+        { "Distorted Rolling 16ths", "Gritty & Driving", "Hard-clipped saw rolling in 16ths with an octave jump - a relentless techno engine.",
+          "voice_mode=Mono osc1_wave=Saw osc1_unison=2 osc1_detune=0.1 cutoff=1400 reso=0.4 flt_env=0.5 flt_d=0.12 flt_s=0.1 amp_d=0.2 amp_s=0.3 drive_type=Hard drive=0.55 delay=0.15 delay_time=1/16D arp_mode=Up arp_rate=1/16 arp_oct=1 arp_gate=0.5 steps=X,x,x+12,x,X,x,x,x+12,X,x,x+12,x,X,x,xr2,x volume=-2.6" },
+        { "Crushed Gallop", "Gritty & Driving", "Bit-crushed square in a galloping 8th-16th-16th rhythm.",
+          "voice_mode=Mono osc1_wave=Square osc2_wave=Square osc2_oct=-1 osc2_level=0.35 cutoff=2500 reso=0.3 flt_env=0.35 flt_d=0.15 amp_d=0.18 amp_s=0.2 drive_type=Crush drive=0.5 arp_mode=Up/Down arp_rate=1/16 arp_oct=2 arp_gate=0.45 steps=X,.,x,x,X,.,x,x,X,.,x,x,X,.,xr2,x volume=1.4" },
+        { "Industrial Fold Arp", "Gritty & Driving", "Wavefolded pulse with random 16th shape moves: metallic and restless.",
+          "voice_mode=Mono osc1_wave=Fold osc1_shape=0.6 cutoff=2000 reso=0.45 flt_env=0.4 flt_d=0.15 flt_s=0.2 amp_d=0.2 amp_s=0.3 drive_type=Hard drive=0.35 lfo_shape=S&H lfo_sync=1/16 lfo_shapemod=0.5 delay=0.2 delay_time=1/8D delay_fb=0.4 arp_mode=Random arp_rate=1/16 arp_oct=2 arp_gate=0.45 arp_scale=Phrygian steps=X,x,x,x,X,x,xp70,x,X,x,x,xr2,X,x,xp70,x volume=-2.3" },
+        { "Acid Driver", "Gritty & Driving", "Driven acid sequence with slides and accents; the resonance and drive climb over 4 bars.",
+          "voice_mode=Legato glide=0.05 osc1_wave=Saw cutoff=420 reso=0.8 flt_env=0.72 flt_d=0.18 flt_s=0 flt_key=0.3 flt_drive=0.5 drive_type=Hard drive=0.45 delay=0.15 delay_time=1/16D arp_mode=As_Played arp_rate=1/16 arp_oct=1 arp_gate=0.7 steps=X,x,x+12,x,X,x_,_,x,X,x,x-12,x,X,x+12,x,x morph_bars=4_bars morph_curve=Ramp morph_cut=0.5 morph_reso=0.2 morph_drive=0.4 volume=-4.1" },
+        { "Peak Time Pulse", "Gritty & Driving", "Distorted supersaw stabs on the off-beats with ratchets: peak-time techno and hard dance.",
+          "osc1_wave=SuperSaw osc1_detune=0.3 cutoff=3000 reso=0.3 flt_env=0.4 flt_d=0.15 flt_s=0.2 amp_d=0.2 amp_s=0.2 drive_type=Hard drive=0.5 reverb=0.15 arp_mode=Chord arp_rate=1/16 arp_gate=0.4 steps=.,.,X,.,.,.,X,.,.,.,X,.,.,xr2,X,. volume=-4.5" },
+        { "Grind Bass Sequence", "Gritty & Driving", "Low, gritty bass sequence with a sub: hold one note for a driving bassline.",
+          "voice_mode=Mono osc1_wave=Saw sub_level=0.5 cutoff=700 reso=0.4 flt_env=0.55 flt_d=0.15 flt_s=0.1 amp_d=0.22 amp_s=0.3 drive_type=Fold drive=0.35 arp_mode=As_Played arp_rate=1/16 arp_oct=1 arp_gate=0.55 steps=X,x,x,x-12,X,x,x,x,X,x,x-12,x,X,x,xr2,x volume=-0.5" },
+        { "Noise Gate Stabs", "Gritty & Driving", "Saw and noise chord stabs gated hard in a broken pattern - breaks and industrial.",
+          "osc1_wave=Saw osc1_unison=3 osc1_detune=0.2 noise=0.3 cutoff=2200 reso=0.35 flt_env=0.5 flt_d=0.12 flt_s=0 amp_d=0.15 amp_s=0 amp_r=0.06 drive_type=Hard drive=0.4 delay=0.2 delay_time=1/16D delay_fb=0.35 arp_mode=Chord arp_rate=1/16 arp_gate=0.35 steps=X,.,x,.,.,X,.,x,.,.,X,.,x,.,X,x volume=2.8" },
+        { "Rave Stab Run", "Gritty & Driving", "Detuned rave stabs running up and down three octaves with a crunchy edge.",
+          "osc1_wave=Pulse osc1_shape=0.3 osc1_unison=4 osc1_detune=0.4 osc2_wave=Saw osc2_oct=-1 osc2_level=0.4 cutoff=3500 reso=0.2 flt_env=0.3 flt_d=0.2 amp_d=0.25 amp_s=0.3 drive_type=Soft drive=0.6 reverb=0.2 arp_mode=Up/Down arp_rate=1/16 arp_oct=3 arp_gate=0.5 steps=X,x,x,x,X,x,x,x,X,x,x,x,X,xr2,x,x volume=-8.5" },
+        { "Dark Morph Engine", "Gritty & Driving", "Folded saw sequence whose shape, filter and drive slowly travel over 8 bars.",
+          "voice_mode=Mono osc1_wave=Fold osc1_shape=0.4 osc2_wave=Saw osc2_oct=-1 osc2_level=0.4 cutoff=1100 reso=0.45 flt_env=0.45 flt_d=0.15 flt_s=0.15 amp_d=0.25 amp_s=0.3 drive_type=Hard drive=0.3 delay=0.15 delay_time=1/8D arp_mode=Up arp_rate=1/16 arp_oct=2 arp_gate=0.5 arp_scale=Minor steps=X,x,x,x,X,x,x,x,X,x,x,x,X,x,x,x morph_bars=8_bars morph_curve=Sweep morph_cut=0.5 morph_shape=0.4 morph_drive=0.35 volume=-3.3" },
+        { "Triplet Grinder", "Gritty & Driving", "Driven square in 16th triplets with accents every third step - rolling and hypnotic.",
+          "voice_mode=Mono osc1_wave=Square osc2_wave=Saw osc2_semi=7 osc2_level=0.3 cutoff=1600 reso=0.35 flt_env=0.45 flt_d=0.12 flt_s=0.1 amp_d=0.18 amp_s=0.2 drive_type=Hard drive=0.45 arp_mode=Up/Down arp_rate=1/16T arp_oct=2 arp_gate=0.5 arp_steps=12 steps=X,x,x,X,x,x,X,x,x,X,xr2,x volume=-5.2" },
+        { "Crunch Pluck Drive", "Gritty & Driving", "Short FM pluck through the crusher, driving 16ths with random accents.",
+          "osc1_wave=FM osc1_shape=0.55 fm_ratio=2:1 cutoff=2800 reso=0.3 flt_env=0.55 flt_d=0.1 flt_s=0 amp_d=0.15 amp_s=0 amp_r=0.08 drive_type=Crush drive=0.4 delay=0.25 delay_time=1/8D delay_fb=0.4 arp_mode=Up arp_rate=1/16 arp_oct=2 arp_gate=0.45 steps=X,x,xp60,x,X,xp60,x,x,X,x,xp60,x,X,x,xr3,x volume=4.7" },
+        { "Warehouse Stomp", "Gritty & Driving", "Heavy, distorted 8th-note chords with a filter pump - big-room warehouse power.",
+          "osc1_wave=Saw osc1_unison=5 osc1_detune=0.3 osc2_wave=Square osc2_oct=-1 osc2_level=0.35 cutoff=2000 reso=0.3 flt_env=0.35 flt_d=0.2 flt_s=0.3 drive_type=Hard drive=0.55 lfo_shape=Saw lfo_sync=1/8 lfo_cutoff=0.3 reverb=0.2 arp_mode=Chord arp_rate=1/8 arp_gate=0.6 steps=X,x,X,x,X,x,X,xr2,X,x,X,x,X,x,X,x volume=-9.5" },
         };
         return p;
     }
