@@ -336,7 +336,7 @@ namespace tui
               lfoShape (s, "lfo_shape", "LFO waveform. S&H = random steps."),
               lfoSync (s, "lfo_sync", "Free = use the RATE knob. A note value locks the LFO to the song tempo."),
               mode (s, "voice_mode", "Poly = chords. Mono = one note, retriggers. Legato = one note, glides between overlapping notes without retriggering (classic lead)."),
-              driveType (s, "drive_type", "Distortion after the voices: Soft (warm), Hard (aggressive), Fold (metallic), Crush (bit-crusher)."),
+              driveType (s, "drive_type", "Distortion after the voices (2x oversampled): Soft (warm), Hard (aggressive), Fold (metallic), Crush (bit-crusher), Tube (asymmetric, thick), Rectify (adds the octave up, raw), Fuzz (near-square, wall of grit)."),
               delayTime (s, "delay_time", "Delay time as a note value at the song tempo (D = dotted, T = triplet).")
         {
             auto k = [&s, this] (const char* id, const char* cap, juce::Colour c, const char* tip)
@@ -391,6 +391,19 @@ namespace tui
             fx.push_back (k ("width", "WIDTH", Col::violet, "Stereo width: 0 = mono, 100% = normal, 200% = extra wide."));
             fx.push_back (k ("volume", "VOLUME", Col::text, "Output volume."));
 
+            pmod.push_back (k ("master_oct", "OCTAVE", Col::green, "Moves the whole synth up or down in octaves (both oscillators and the sub): play a lead as a bass, or a bass up high."));
+            pmod.push_back (k ("master_pitch", "PITCH", Col::green, "Transposes the whole synth in semitones: put a preset in the key of your track without moving your notes."));
+            pmod.push_back (k ("pitch_env", "PITCH ENV", Col::green, "Pitch jump at the start of each note, falling back to the note: +12..+36 = a zap or laser, -12 = a dive, +24 with a short decay = a kick-like thump."));
+            pmod.push_back (k ("pitch_decay", "P DECAY", Col::green, "How fast the pitch envelope falls back. Short = a click of impact, long = a sweep."));
+            pmod.push_back (k ("drift", "DRIFT", Col::green, "Analog drift: each note is tuned and filtered a little differently and the pitch wanders slowly, like an old poly synth."));
+            pmod.push_back (k ("flt_vel", "VEL>FLT", Col::green, "How much key velocity opens the filter envelope: hit harder for brighter notes."));
+            chr.push_back (k ("low_keep", "LOW KEEP", Col::amber, "Keeps the bass below about 150 Hz out of the drive: all the grit on top, a deep clean low end under it."));
+            chr.push_back (k ("tone", "TONE", Col::amber, "Tilt after the drive: left = darker and heavier, right = brighter and more cutting."));
+            chr.push_back (k ("eq_low", "LOW", Col::amber, "Low shelf at 100 Hz (+-12 dB): weight and depth."));
+            chr.push_back (k ("eq_high", "HIGH", Col::amber, "High shelf at 6 kHz (+-12 dB): air and bite."));
+            chr.push_back (k ("glue", "GLUE", Col::amber, "Bus compressor with make-up gain: denser, louder, more solid; high settings pump."));
+            chr.push_back (k ("punch", "PUNCH", Col::amber, "Transient shaper: lifts the start of every note for more impact (up to +12 dB)."));
+
             for (juce::Component* c : std::initializer_list<juce::Component*> { &wave1, &wave2, &fmRatio, &subWave, &fltType, &lfoShape, &lfoSync, &mode, &driveType, &delayTime })
                 addAndMakeVisible (c);
         }
@@ -406,16 +419,19 @@ namespace tui
             paintSection (g, rLfo, "LFO", Col::cyan);
             paintSection (g, rVoice, "VOICE", Col::pink);
             paintSection (g, rFx, "FX", Col::violet);
+            paintSection (g, rPmod, "PITCH / ANALOG", Col::green);
+            paintSection (g, rChr, "CHARACTER", Col::amber);
         }
 
         void resized() override
         {
             auto b = getLocalBounds();
             const int gap = 8;
-            const int rowH = (b.getHeight() - 2 * gap) / 3;
+            const int rowH = (b.getHeight() - 3 * gap) / 4;
             auto r1 = b.removeFromTop (rowH); b.removeFromTop (gap);
             auto r2 = b.removeFromTop (rowH); b.removeFromTop (gap);
-            auto r3 = b;
+            auto r3 = b.removeFromTop (rowH); b.removeFromTop (gap);
+            auto r4 = b;
 
             const int W = r1.getWidth();
             rOsc1 = r1.removeFromLeft ((W - 2 * gap) * 7 / 17); r1.removeFromLeft (gap);
@@ -427,6 +443,8 @@ namespace tui
             rLfo = r3.removeFromLeft ((W - 2 * gap) * 6 / 19); r3.removeFromLeft (gap);
             rVoice = r3.removeFromLeft ((W - 2 * gap) * 3 / 19); r3.removeFromLeft (gap);
             rFx = r3;
+            rPmod = r4.removeFromLeft ((W - gap) / 2); r4.removeFromLeft (gap);
+            rChr = r4;
 
             auto titleCombo = [] (juce::Rectangle<int> sec, juce::ComboBox& box, int w, int fromRight = 0)
             { box.setBounds (sec.getRight() - 8 - fromRight - w, sec.getY() + 5, w, 20); };
@@ -444,13 +462,14 @@ namespace tui
             lay (rFenv, fenv); lay (rAenv, aenv);
             titleCombo (rLfo, lfoSync, 70); titleCombo (rLfo, lfoShape, 82, 76); lay (rLfo, lfo);
             titleCombo (rVoice, mode, 76); lay (rVoice, voice);
-            titleCombo (rFx, delayTime, 64); titleCombo (rFx, driveType, 70, 70); lay (rFx, fx);
+            titleCombo (rFx, delayTime, 64); titleCombo (rFx, driveType, 76, 70); lay (rFx, fx);
+            lay (rPmod, pmod); lay (rChr, chr);
         }
 
     private:
         std::vector<std::unique_ptr<Knob>> knobs;
-        std::vector<Knob*> osc1, osc2, extra, filter, fenv, aenv, lfo, voice, fx;
+        std::vector<Knob*> osc1, osc2, extra, filter, fenv, aenv, lfo, voice, fx, pmod, chr;
         Choice wave1, wave2, fmRatio, subWave, fltType, lfoShape, lfoSync, mode, driveType, delayTime;
-        juce::Rectangle<int> rOsc1, rOsc2, rExtra, rFilter, rFenv, rAenv, rLfo, rVoice, rFx;
+        juce::Rectangle<int> rOsc1, rOsc2, rExtra, rFilter, rFenv, rAenv, rLfo, rVoice, rFx, rPmod, rChr;
     };
 }

@@ -101,7 +101,7 @@ namespace tsyn
         F ("vel_sens", "Velocity", NormalisableRange<float> (0.0f, 1.0f), 0.5f, pct);
         F ("spread", "Unison Spread", NormalisableRange<float> (0.0f, 1.0f), 0.6f, pct);
 
-        C ("drive_type", "Drive Type", { "Off", "Soft", "Hard", "Fold", "Crush" }, 0);
+        C ("drive_type", "Drive Type", { "Off", "Soft", "Hard", "Fold", "Crush", "Tube", "Rectify", "Fuzz" }, 0);
         F ("drive", "Drive", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct);
         F ("chorus", "Chorus", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct);
         F ("chorus_rate", "Chorus Rate", skew (0.05f, 5.0f, 0.6f), 0.6f, hz);
@@ -112,6 +112,20 @@ namespace tsyn
         F ("reverb_size", "Reverb Size", NormalisableRange<float> (0.0f, 1.0f), 0.6f, pct);
         F ("width", "Width", NormalisableRange<float> (0.0f, 2.0f), 1.0f, pct);
         F ("volume", "Volume", NormalisableRange<float> (-24.0f, 6.0f), -3.0f, db);
+
+        // character (all neutral by default, so older presets and songs sound as they did)
+        I ("master_oct", "Octave", -3, 3, 0);
+        F ("master_pitch", "Pitch", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 0.0f, st);
+        F ("pitch_env", "Pitch Env", NormalisableRange<float> (-48.0f, 48.0f), 0.0f, st);
+        F ("pitch_decay", "Pitch Decay", skew (0.005f, 2.0f, 0.15f), 0.08f, sec);
+        F ("drift", "Analog Drift", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct);
+        F ("flt_vel", "Velocity > Filter", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct);
+        F ("low_keep", "Low Keep", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct);
+        F ("tone", "Tone", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, bip);
+        F ("eq_low", "Low EQ", NormalisableRange<float> (-12.0f, 12.0f), 0.0f, db);
+        F ("eq_high", "High EQ", NormalisableRange<float> (-12.0f, 12.0f), 0.0f, db);
+        F ("glue", "Glue", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct);
+        F ("punch", "Punch", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct);
     }
 
     //==========================================================================
@@ -138,6 +152,9 @@ namespace tsyn
             dType = g ("drive_type"); drive = g ("drive"); chorus = g ("chorus"); chRate = g ("chorus_rate");
             delay = g ("delay"); dTime = g ("delay_time"); dFb = g ("delay_fb"); rev = g ("reverb"); revSize = g ("reverb_size");
             width = g ("width"); vol = g ("volume");
+            mOct = g ("master_oct"); mPitch = g ("master_pitch");
+            pEnv = g ("pitch_env"); pDec = g ("pitch_decay"); drift = g ("drift"); fVel = g ("flt_vel");
+            lowKeep = g ("low_keep"); tone = g ("tone"); eqLo = g ("eq_low"); eqHi = g ("eq_high"); glue = g ("glue"); punch = g ("punch");
         }
 
         // bpm is needed for synced LFO and delay; returns LFO beats-per-cycle (0 = free)
@@ -161,6 +178,9 @@ namespace tsyn
             else p.lfoHz = lRate->load();
             p.mode = (int) mode->load(); p.glide = glide->load(); p.bendRange = bendR->load(); p.velSens = velS->load(); p.spread = spread->load();
             p.volume = juce::Decibels::decibelsToGain (vol->load());
+            p.masterOct = (int) mOct->load(); p.masterSemi = mPitch->load();
+            p.pitchEnv = pEnv->load(); p.pitchDecay = pDec->load(); p.drift = drift->load(); p.fltVel = fVel->load();
+            f.lowKeep = lowKeep->load(); f.tone = tone->load(); f.eqLow = eqLo->load(); f.eqHigh = eqHi->load(); f.glue = glue->load(); f.punch = punch->load();
 
             f.driveType = (int) dType->load(); f.drive = drive->load(); f.chorusMix = chorus->load(); f.chorusRate = chRate->load();
             f.delayMix = delay->load(); f.delayFb = dFb->load(); f.reverbMix = rev->load(); f.reverbSize = revSize->load(); f.width = width->load();
@@ -182,6 +202,10 @@ namespace tsyn
         std::atomic<float>* dType {}; std::atomic<float>* drive {}; std::atomic<float>* chorus {}; std::atomic<float>* chRate {};
         std::atomic<float>* delay {}; std::atomic<float>* dTime {}; std::atomic<float>* dFb {}; std::atomic<float>* rev {}; std::atomic<float>* revSize {};
         std::atomic<float>* width {}; std::atomic<float>* vol {};
+        std::atomic<float>* mOct {}; std::atomic<float>* mPitch {};
+        std::atomic<float>* pEnv {}; std::atomic<float>* pDec {}; std::atomic<float>* drift {}; std::atomic<float>* fVel {};
+        std::atomic<float>* lowKeep {}; std::atomic<float>* tone {}; std::atomic<float>* eqLo {}; std::atomic<float>* eqHi {};
+        std::atomic<float>* glue {}; std::atomic<float>* punch {};
     };
 
     //==========================================================================

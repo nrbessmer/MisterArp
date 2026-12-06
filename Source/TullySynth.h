@@ -10,7 +10,10 @@
       * filter: 24 dB ladder, 12 dB low-pass, band-pass, high-pass, with drive,
         envelope, key tracking and LFO
       * amp + filter ADSR, LFO (5 shapes, free or tempo-synced, fade-in delay)
-      * FX: drive (Soft/Hard/Fold/Crush), chorus, ping-pong delay, reverb, width
+      * pitch envelope, analog drift, velocity to filter
+      * FX: drive (Soft/Hard/Fold/Crush/Tube/Rectify/Fuzz, 2x oversampled, with
+        LOW KEEP to keep the bass clean and a TONE tilt), low/high EQ, GLUE
+        compressor, PUNCH transient shaper, chorus, ping-pong delay, reverb, width
   ==============================================================================
 */
 #pragma once
@@ -48,7 +51,7 @@ namespace tsyn
     enum FilterType { LP24 = 0, LP12, BP12, HP12 };
     enum VoiceMode  { Poly = 0, Mono, Legato };
     enum LfoShape   { LSine = 0, LTriangle, LSaw, LSquare, LSampleHold };
-    enum DriveType  { DOff = 0, DSoft, DHard, DFold, DCrush };
+    enum DriveType  { DOff = 0, DSoft, DHard, DFold, DCrush, DTube, DRectify, DFuzz };   // new types are appended
 
     //==========================================================================
     struct Params
@@ -90,6 +93,13 @@ namespace tsyn
         float velSens   = 0.5f;
         float spread    = 0.6f;          // unison stereo spread
         float volume    = 0.7f;          // linear
+
+        float pitchEnv   = 0.0f;         // semitones at the start of a note, falling to 0
+        float pitchDecay = 0.08f;        // seconds
+        float drift      = 0.0f;         // 0..1 analog drift (pitch wander + per-note cutoff and tuning offsets)
+        float fltVel     = 0.0f;         // 0..1 velocity -> filter envelope amount
+        int   masterOct  = 0;            // whole synth, octaves
+        float masterSemi = 0.0f;         // whole synth, semitones
     };
 
     struct FxParams
@@ -104,6 +114,12 @@ namespace tsyn
         float reverbMix   = 0.0f;
         float reverbSize  = 0.6f;
         float width       = 1.0f;   // 0..2 (M/S)
+        float lowKeep     = 0.0f;   // 0..1 the bass below ~150 Hz bypasses the drive
+        float tone        = 0.0f;   // -1..1 tilt after the drive (dark..bright, +-6 dB)
+        float eqLow       = 0.0f;   // dB, shelf at 100 Hz
+        float eqHigh      = 0.0f;   // dB, shelf at 6 kHz
+        float glue        = 0.0f;   // 0..1 bus compressor
+        float punch       = 0.0f;   // 0..1 transient shaper (attack boost)
     };
 
     //==========================================================================
@@ -219,9 +235,9 @@ namespace tsyn
     class Voice
     {
     public:
-        void prepare (double sampleRate) noexcept
+        void prepare (double sampleRate, uint32_t seed = 777u) noexcept
         {
-            sr = sampleRate; amp.sr = flt.sr = sampleRate;
+            sr = sampleRate; amp.sr = flt.sr = sampleRate; driftSeed = seed;
             reset();
         }
         void reset() noexcept
@@ -248,7 +264,13 @@ namespace tsyn
                 for (auto& s : svf) s.reset();
                 lfoFade = 0.0f;
             }
-            if (retrigger || ! amp.active()) { amp.noteOn(); flt.noteOn(); lfoFade = 0.0f; }
+            if (retrigger || ! amp.active())
+            {
+                amp.noteOn(); flt.noteOn(); lfoFade = 0.0f; penv = 1.0f;
+                // the voice's own generator: the shared one stays as it was, so the unison phases (and older presets) do not change
+                driftSeed = driftSeed * 1664525u + 1013904223u; noteDetune = (float) (driftSeed >> 9) / 4194304.0f - 1.0f;
+                driftSeed = driftSeed * 1664525u + 1013904223u; noteCut    = (float) (driftSeed >> 9) / 4194304.0f - 1.0f;
+            }
             released = false; age = 0;
         }
         void glideTo (int midiNote, float velocity) noexcept { note = midiNote; target = (float) midiNote; vel = juce::jmax (vel * 0.6f, velocity); }
@@ -267,6 +289,7 @@ namespace tsyn
             const float kSvf = 2.0f - 1.94f * juce::jlimit (0.0f, 1.0f, p.reso);
             const float drive = 1.0f + 5.0f * p.fltDrive;
             const float driveComp = 1.0f / std::sqrt (drive);
+            const float envScale = 1.0f - p.fltVel + p.fltVel * vel;
 
             constexpr int kChunk = 16;
             for (int base = 0; base < n; base += kChunk)
@@ -275,7 +298,23 @@ namespace tsyn
                 // ---- control rate
                 lfoFade = juce::jmin (1.0f, lfoFade + lfoFadeInc * (float) m);
                 const float vib = (p.lfoPitch + 0.6f * modWheel) * lfoVal * lfoFade;          // semitones
-                const float notePitch = pitch + bend + vib;
+                const float transpose = 12.0f * (float) p.masterOct + p.masterSemi;
+                float notePitch = pitch + bend + vib + transpose;
+                if (std::abs (p.pitchEnv) > 0.001f)
+                {
+                    notePitch += p.pitchEnv * penv;
+                    penv *= std::exp (-(float) m / (juce::jmax (0.002f, p.pitchDecay) * 0.3f * (float) sr));
+                }
+                float driftCut = 0.0f;
+                if (p.drift > 0.001f)
+                {
+                    // slow random wander (a new target about every 80 ms, smoothed) plus a fixed offset per note
+                    driftCount += m;
+                    if (driftCount >= (int) (0.08 * sr)) { driftCount = 0; driftSeed = driftSeed * 1664525u + 1013904223u; driftTarget = (float) (driftSeed >> 9) / 4194304.0f - 1.0f; }
+                    driftVal += (driftTarget - driftVal) * juce::jmin (1.0f, (float) m / (0.25f * (float) sr));
+                    notePitch += p.drift * (0.10f * driftVal + 0.06f * noteDetune);
+                    driftCut = p.drift * 0.25f * noteCut;
+                }
                 float dts[2][kMaxUnison]; float dtMod[2][kMaxUnison];
                 for (int o = 0; o < 2; ++o)
                 {
@@ -294,9 +333,9 @@ namespace tsyn
 
                 // filter cutoff (per chunk), envelope value from the start of the chunk
                 const float envNow = flt.value;
-                const float keyOct = p.fltKey * (pitch - 60.0f) / 12.0f;
-                const float cutOct = std::log2 (juce::jmax (20.0f, p.cutoff)) + keyOct + p.fltEnv * 6.0f * envNow
-                                   + p.lfoCut * 3.0f * lfoVal * lfoFade;
+                const float keyOct = p.fltKey * (pitch + transpose - 60.0f) / 12.0f;
+                const float cutOct = std::log2 (juce::jmax (20.0f, p.cutoff)) + keyOct + p.fltEnv * 6.0f * envNow * envScale
+                                   + p.lfoCut * 3.0f * lfoVal * lfoFade + driftCut;
                 const float fc = juce::jlimit (20.0f, (float) sr * 0.45f, std::exp2 (cutOct));
                 const float g = std::tan (juce::MathConstants<float>::pi * fc / (float) sr);
                 const float shapeMod = p.lfoPw * 0.45f * lfoVal * lfoFade;
@@ -396,6 +435,9 @@ namespace tsyn
         double subPh = 0.0;
         uint32_t noiseSeed = 22222u;
         float lfoFade = 0.0f;
+        float penv = 0.0f, noteDetune = 0.0f, noteCut = 0.0f, driftVal = 0.0f, driftTarget = 0.0f;
+        int driftCount = 0;
+        uint32_t driftSeed = 777u;
         Ladder ladder[2];
         Svf svf[2];
     };
@@ -416,16 +458,37 @@ namespace tsyn
             dryL.resize ((size_t) juce::jmax (1, maxBlock)); dryR.resize ((size_t) juce::jmax (1, maxBlock));
             delaySmoothed.reset (sampleRate, 0.12); delaySmoothed.setCurrentAndTargetValue (0.375f * (float) sampleRate);
             lpL = lpR = 0.0f; crushL = crushR = 0.0f; crushCount = 0;
+            os = std::make_unique<juce::dsp::Oversampling<float>> (2, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
+            os->initProcessing ((size_t) juce::jmax (1, maxBlock));
+            lowL.assign ((size_t) juce::jmax (1, maxBlock), 0.0f); lowR.assign ((size_t) juce::jmax (1, maxBlock), 0.0f);
+            for (auto& v : xo) v = 0.0f;
+            dcX[0] = dcX[1] = dcY[0] = dcY[1] = 0.0f; tiltL = tiltR = 0.0f;
+            for (int c = 0; c < 2; ++c) { eqLo[c].reset(); eqHi[c].reset(); }
+            lastLo = lastHi = 1000.0f;
+            compEnv = 0.0f; pFast = pSlow = 0.0f;
         }
-        void reset() { chorus.reset(); reverb.reset(); std::fill (dl.begin(), dl.end(), 0.0f); std::fill (dr.begin(), dr.end(), 0.0f); }
+        void reset() { chorus.reset(); reverb.reset(); std::fill (dl.begin(), dl.end(), 0.0f); std::fill (dr.begin(), dr.end(), 0.0f); if (os != nullptr) os->reset(); }
 
         void process (float* L, float* R, int n, const FxParams& f)
         {
-            // ---- drive
+            // ---- drive (the bass below ~150 Hz can bypass it: LOW KEEP)
             if (f.driveType != DOff && f.drive > 0.001f)
             {
                 const float gIn = 1.0f + 12.0f * f.drive * f.drive;
                 const float comp = 1.0f / (1.0f + 1.6f * f.drive);
+                const float keep = juce::jlimit (0.0f, 1.0f, f.lowKeep);
+                const bool split = keep > 0.001f && (int) lowL.size() >= n;
+                if (split)
+                {
+                    const float a = 1.0f - std::exp (-kTwoPi * 150.0f / (float) sr);
+                    for (int i = 0; i < n; ++i)
+                    {
+                        xo[0] += a * (L[i] - xo[0]); xo[1] += a * (xo[0] - xo[1]);     // 2-pole low-pass
+                        xo[2] += a * (R[i] - xo[2]); xo[3] += a * (xo[2] - xo[3]);
+                        lowL[(size_t) i] = keep * xo[1]; lowR[(size_t) i] = keep * xo[3];
+                        L[i] -= lowL[(size_t) i]; R[i] -= lowR[(size_t) i];
+                    }
+                }
                 if (f.driveType == DCrush)
                 {
                     const int hold = 1 + (int) (f.drive * 7.0f);
@@ -436,12 +499,92 @@ namespace tsyn
                         L[i] = crushL; R[i] = crushR;
                     }
                 }
-                else
+                else if (os != nullptr)
+                {
+                    // 2x oversampled: the harmonics the shaper makes fold back far less (cleaner top, less fizz)
+                    float* ch[2] = { L, R };
+                    juce::dsp::AudioBlock<float> blk (ch, 2, (size_t) n);
+                    auto up = os->processSamplesUp (blk);
+                    for (size_t c = 0; c < up.getNumChannels(); ++c)
+                    {
+                        float* x = up.getChannelPointer (c);
+                        for (size_t i = 0; i < up.getNumSamples(); ++i) x[i] = shapeDrive (x[i] * gIn, f.driveType) * comp;
+                    }
+                    os->processSamplesDown (blk);
+                }
+                if (f.driveType >= DTube)   // the asymmetric shapes leave DC: block it (about 5 Hz)
+                {
+                    const float Rdc = 1.0f - kTwoPi * 5.0f / (float) sr;
                     for (int i = 0; i < n; ++i)
                     {
-                        L[i] = shapeDrive (L[i] * gIn, f.driveType) * comp;
-                        R[i] = shapeDrive (R[i] * gIn, f.driveType) * comp;
+                        const float yl = L[i] - dcX[0] + Rdc * dcY[0]; dcX[0] = L[i]; dcY[0] = yl; L[i] = yl;
+                        const float yr = R[i] - dcX[1] + Rdc * dcY[1]; dcX[1] = R[i]; dcY[1] = yr; R[i] = yr;
                     }
+                }
+                if (split)
+                    for (int i = 0; i < n; ++i) { L[i] += lowL[(size_t) i] * (1.0f + 0.4f * f.drive); R[i] += lowR[(size_t) i] * (1.0f + 0.4f * f.drive); }
+            }
+            // ---- tone: tilt around 900 Hz, +-6 dB
+            if (std::abs (f.tone) > 0.001f)
+            {
+                const float a = 1.0f - std::exp (-kTwoPi * 900.0f / (float) sr);
+                const float gl = juce::Decibels::decibelsToGain (-6.0f * f.tone), gh = juce::Decibels::decibelsToGain (6.0f * f.tone);
+                for (int i = 0; i < n; ++i)
+                {
+                    tiltL += a * (L[i] - tiltL); tiltR += a * (R[i] - tiltR);
+                    L[i] = tiltL * gl + (L[i] - tiltL) * gh; R[i] = tiltR * gl + (R[i] - tiltR) * gh;
+                }
+            }
+            // ---- low / high shelves
+            if (std::abs (f.eqLow) > 0.05f)
+            {
+                if (std::abs (f.eqLow - lastLo) > 0.01f)
+                {
+                    lastLo = f.eqLow;
+                    const auto c = juce::IIRCoefficients::makeLowShelf (sr, 100.0, 0.7, juce::Decibels::decibelsToGain (f.eqLow));
+                    eqLo[0].setCoefficients (c); eqLo[1].setCoefficients (c);
+                }
+                eqLo[0].processSamples (L, n); eqLo[1].processSamples (R, n);
+            }
+            if (std::abs (f.eqHigh) > 0.05f)
+            {
+                if (std::abs (f.eqHigh - lastHi) > 0.01f)
+                {
+                    lastHi = f.eqHigh;
+                    const auto c = juce::IIRCoefficients::makeHighShelf (sr, 6000.0, 0.7, juce::Decibels::decibelsToGain (f.eqHigh));
+                    eqHi[0].setCoefficients (c); eqHi[1].setCoefficients (c);
+                }
+                eqHi[0].processSamples (L, n); eqHi[1].processSamples (R, n);
+            }
+            // ---- glue: stereo-linked bus compressor with make-up (denser, louder body)
+            if (f.glue > 0.001f)
+            {
+                const float thr = -6.0f - 24.0f * f.glue, ratio = 1.5f + 4.5f * f.glue;
+                const float slope = 1.0f - 1.0f / ratio, makeup = 0.6f * -thr * slope;
+                const float att = 1.0f - std::exp (-1.0f / (0.010f * (float) sr)), rel = 1.0f - std::exp (-1.0f / (0.150f * (float) sr));
+                for (int i = 0; i < n; ++i)
+                {
+                    const float lvl = juce::jmax (std::abs (L[i]), std::abs (R[i]));
+                    compEnv += (lvl > compEnv ? att : rel) * (lvl - compEnv);
+                    const float over = juce::Decibels::gainToDecibels (compEnv, -120.0f) - thr;
+                    const float g = juce::Decibels::decibelsToGain ((over > 0.0f ? -over * slope : 0.0f) + makeup);
+                    L[i] *= g; R[i] *= g;
+                }
+            }
+            // ---- punch: a fast follower against a slow one finds each attack and lifts it (up to +12 dB)
+            if (f.punch > 0.001f)
+            {
+                const float fa = 1.0f - std::exp (-1.0f / (0.0008f * (float) sr)), fr = 1.0f - std::exp (-1.0f / (0.015f * (float) sr));
+                const float sa = 1.0f - std::exp (-1.0f / (0.030f * (float) sr)), sr2 = 1.0f - std::exp (-1.0f / (0.150f * (float) sr));
+                for (int i = 0; i < n; ++i)
+                {
+                    const float lvl = juce::jmax (std::abs (L[i]), std::abs (R[i]));
+                    pFast += (lvl > pFast ? fa : fr) * (lvl - pFast);
+                    pSlow += (lvl > pSlow ? sa : sr2) * (lvl - pSlow);
+                    const float ratio = pFast / (pSlow + 1.0e-5f);
+                    const float g = 1.0f + 3.0f * f.punch * juce::jlimit (0.0f, 1.0f, ratio - 1.0f);
+                    L[i] *= g; R[i] *= g;
+                }
             }
             // ---- chorus (wet/dry here so the chorus itself stays at 100% wet)
             if (f.chorusMix > 0.001f && (int) dryL.size() >= n)
@@ -507,6 +650,9 @@ namespace tsyn
                 case DSoft: return std::tanh (x);
                 case DHard: return juce::jlimit (-0.8f, 0.8f, x) * 1.2f;
                 case DFold: { float y = x; for (int k = 0; k < 4 && std::abs (y) > 1.0f; ++k) y = y > 1.0f ? 2.0f - y : -2.0f - y; return y; }
+                case DTube: return 1.1f * (std::tanh (x + 0.35f) - 0.3364f);                  // asymmetric: even harmonics, warm grit
+                case DRectify: { const float t = std::tanh (x); return 0.55f * t + 0.9f * (std::abs (t) - 0.5f); }   // adds the octave up
+                case DFuzz: { const float a = 1.0f - std::exp (-4.0f * std::abs (x)); return 0.95f * (x < 0 ? -a : a); }   // near square
                 default: return x;
             }
         }
@@ -517,6 +663,11 @@ namespace tsyn
         int dpos = 0;
         float lpL = 0, lpR = 0, crushL = 0, crushR = 0; int crushCount = 0;
         juce::SmoothedValue<float> delaySmoothed;
+        std::unique_ptr<juce::dsp::Oversampling<float>> os;
+        std::vector<float> lowL, lowR;
+        float xo[4] {}, dcX[2] {}, dcY[2] {}, tiltL = 0, tiltR = 0;
+        juce::IIRFilter eqLo[2], eqHi[2];
+        float lastLo = 1000.0f, lastHi = 1000.0f, compEnv = 0.0f, pFast = 0.0f, pSlow = 0.0f;
     };
 
     //==========================================================================
@@ -528,7 +679,7 @@ namespace tsyn
         {
             sr = sampleRate;
             maxBlockSize = juce::jmax (1, maxBlock);
-            for (auto& v : voices) v.prepare (sampleRate);
+            for (size_t i = 0; i < voices.size(); ++i) voices[i].prepare (sampleRate, 777u + 9973u * (uint32_t) i);
             fx.prepare (sampleRate, maxBlock);
             scratchL.assign ((size_t) juce::jmax (1, maxBlock), 0.0f); scratchR.assign ((size_t) juce::jmax (1, maxBlock), 0.0f);
             numHeld = 0; sustainDown = false; lastPitch = -1.0f;

@@ -285,7 +285,7 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
                                                                           &bars, &grid, &dragMidi, &status, &tempoLabel, &panel, &keyboard })
         addAndMakeVisible (c);
 
-    setSize (1100, 790);
+    setSize (1100, 850);
     showPage (0);
     startTimerHz (30);
 
