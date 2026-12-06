@@ -51,6 +51,8 @@ namespace tsyn
                  { l.add (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, name, c, def)); };
         auto I = [&l] (const char* id, const char* name, int lo, int hi, int def)
                  { l.add (std::make_unique<AudioParameterInt> (ParameterID { id, 1 }, name, lo, hi, def)); };
+        auto B = [&l] (const char* id, const char* name, bool def)
+                 { l.add (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def)); };
 
         for (int o = 1; o <= 2; ++o)
         {
@@ -126,6 +128,7 @@ namespace tsyn
         F ("eq_high", "High EQ", NormalisableRange<float> (-12.0f, 12.0f), 0.0f, db);
         F ("glue", "Glue", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct);
         F ("punch", "Punch", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct);
+        B ("golden", "Golden Ratio", false);
     }
 
     //==========================================================================
@@ -154,7 +157,7 @@ namespace tsyn
             width = g ("width"); vol = g ("volume");
             mOct = g ("master_oct"); mPitch = g ("master_pitch");
             pEnv = g ("pitch_env"); pDec = g ("pitch_decay"); drift = g ("drift"); fVel = g ("flt_vel");
-            lowKeep = g ("low_keep"); tone = g ("tone"); eqLo = g ("eq_low"); eqHi = g ("eq_high"); glue = g ("glue"); punch = g ("punch");
+            lowKeep = g ("low_keep"); tone = g ("tone"); eqLo = g ("eq_low"); eqHi = g ("eq_high"); glue = g ("glue"); punch = g ("punch"); golden = g ("golden");
         }
 
         // bpm is needed for synced LFO and delay; returns LFO beats-per-cycle (0 = free)
@@ -181,6 +184,7 @@ namespace tsyn
             p.masterOct = (int) mOct->load(); p.masterSemi = mPitch->load();
             p.pitchEnv = pEnv->load(); p.pitchDecay = pDec->load(); p.drift = drift->load(); p.fltVel = fVel->load();
             f.lowKeep = lowKeep->load(); f.tone = tone->load(); f.eqLow = eqLo->load(); f.eqHigh = eqHi->load(); f.glue = glue->load(); f.punch = punch->load();
+            p.golden = f.golden = golden->load() > 0.5f;
 
             f.driveType = (int) dType->load(); f.drive = drive->load(); f.chorusMix = chorus->load(); f.chorusRate = chRate->load();
             f.delayMix = delay->load(); f.delayFb = dFb->load(); f.reverbMix = rev->load(); f.reverbSize = revSize->load(); f.width = width->load();
@@ -205,7 +209,7 @@ namespace tsyn
         std::atomic<float>* mOct {}; std::atomic<float>* mPitch {};
         std::atomic<float>* pEnv {}; std::atomic<float>* pDec {}; std::atomic<float>* drift {}; std::atomic<float>* fVel {};
         std::atomic<float>* lowKeep {}; std::atomic<float>* tone {}; std::atomic<float>* eqLo {}; std::atomic<float>* eqHi {};
-        std::atomic<float>* glue {}; std::atomic<float>* punch {};
+        std::atomic<float>* glue {}; std::atomic<float>* punch {}; std::atomic<float>* golden {};
     };
 
     //==========================================================================

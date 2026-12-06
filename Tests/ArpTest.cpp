@@ -246,6 +246,38 @@ int main (int argc, char** argv)
     check (bad == 0, "every preset renders clean and stops after release", juce::String (bad) + " to check");
     check (marp::presets().size() >= 45, "preset count", juce::String ((int) marp::presets().size()));
 
+    // ---- GOLDEN RATIO: every preset stays clean, at about the same level, and the switch changes the sound
+    {
+        auto level = [&] (int i, bool golden, float& pk, int& nans, juce::AudioBuffer<float>& a)
+        {
+            // a fresh plug-in for each render (seeded generator): the difference is GOLDEN alone
+            MisterArpProcessor q; Host h; q.setPlayHead (&h); q.setPlayConfigDetails (0, 2, sr, 512); q.prepareToPlay (sr, 512);
+            q.loadPreset (i); if (golden) q.apvts.getParameter ("golden")->setValueNotifyingHost (1.0f);
+            q.prepareToPlay (sr, 512); h.ppq = 0; h.playing = true;
+            a = runProc (q, h, chord, 6.0, sr, 512);
+            pk = 0; nans = 0; double acc = 0;
+            for (int c = 0; c < 2; ++c) for (int k = 0; k < a.getNumSamples(); ++k) { const float x = a.getSample (c, k); if (! std::isfinite (x)) { ++nans; continue; } pk = juce::jmax (pk, std::abs (x)); acc += (double) x * x; }
+            return (float) (10.0 * std::log10 (acc / (2.0 * 4.0 * sr) + 1e-12));
+        };
+        juce::String gt; int gbad = 0, changed = 0; float worst = 0.0f; juce::String worstN;
+        for (int i = 0; i < (int) marp::presets().size(); ++i)
+        {
+            juce::AudioBuffer<float> a0, a1; float pk0, pk1; int n0, n1;
+            juce::AudioBuffer<float> a2; float pk2; int n2;
+            const float r0 = level (i, false, pk0, n0, a0), r1 = level (i, true, pk1, n1, a1), r2 = level (i, false, pk2, n2, a2);
+            const float noise = std::abs (r2 - r0);   // the arp's chance steps are seeded from the clock: renders differ anyway
+            double d2 = 0; for (int c = 0; c < 2; ++c) for (int k = 0; k < a1.getNumSamples(); ++k) { const double d = a1.getSample (c, k) - a0.getSample (c, k); d2 += d * d; }
+            if (d2 > 1.0e-3) ++changed;
+            const float dl = r1 - r0;
+            if (std::abs (dl) > std::abs (worst)) { worst = dl; worstN = marp::presets()[(size_t) i].name; }
+            if (n1 != 0 || pk1 > 1.0f || std::abs (dl) > 1.5f + noise) ++gbad;
+            gt << juce::String (marp::presets()[(size_t) i].name).paddedRight (' ', 24) << " peak " << juce::String (pk1, 3) << " level " << juce::String (dl, 2) << " dB  (render-to-render " << juce::String (noise, 2) << " dB)\n";
+        }
+        outDir.getChildFile ("golden_levels.txt").replaceWithText (gt);
+        check (gbad == 0, "GOLDEN on: every preset clean (no NaN, nothing over the limiter's 1.0 ceiling), level within 1.5 dB (plus the arp's own render-to-render change)", juce::String (gbad) + " bad, largest change " + juce::String (worst, 2) + " dB (" + worstN + ")");
+        check (changed > (int) marp::presets().size() / 2, "GOLDEN changes the sound", juce::String (changed) + " presets differ");
+    }
+
     printf ("\nPlugin\n");
     {
         // arp off = plain synth

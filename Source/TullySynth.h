@@ -13,7 +13,7 @@
       * pitch envelope, analog drift, velocity to filter
       * FX: drive (Soft/Hard/Fold/Crush/Tube/Rectify/Fuzz, 2x oversampled, with
         LOW KEEP to keep the bass clean and a TONE tilt), low/high EQ, GLUE
-        compressor, PUNCH transient shaper, chorus, ping-pong delay, reverb, width
+        compressor, PUNCH transient shaper, GOLDEN sweetening EQ, chorus, ping-pong delay, reverb, width
   ==============================================================================
 */
 #pragma once
@@ -100,6 +100,7 @@ namespace tsyn
         float fltVel     = 0.0f;         // 0..1 velocity -> filter envelope amount
         int   masterOct  = 0;            // whole synth, octaves
         float masterSemi = 0.0f;         // whole synth, semitones
+        bool  golden     = false;        // golden-ratio unison spacing and taper
     };
 
     struct FxParams
@@ -120,6 +121,7 @@ namespace tsyn
         float eqHigh      = 0.0f;   // dB, shelf at 6 kHz
         float glue        = 0.0f;   // 0..1 bus compressor
         float punch       = 0.0f;   // 0..1 transient shaper (attack boost)
+        bool  golden      = false;  // sweetening EQ at golden-ratio frequencies
     };
 
     //==========================================================================
@@ -208,21 +210,35 @@ namespace tsyn
     {
         float off[kMaxUnison] {}, gain[kMaxUnison] {}, pan[kMaxUnison] {};
         int n = 1;
-        void build (int voices, bool superSaw, float sideMix) noexcept
+        void build (int voices, bool superSaw, float sideMix, bool golden = false) noexcept
         {
             n = juce::jlimit (1, kMaxUnison, voices);
             static const float jp[7] = { -1.0f, -0.62f, -0.31f, 0.0f, 0.29f, 0.61f, 1.0f };
+            float gold[kMaxUnison] {};
+            if (golden && n > 1)
+            {
+                // GOLDEN: the copies sit at +-1, +-1/phi, +-1/phi^2 of the detune (each 1/phi as far out as the next) instead of
+                // even steps. With even steps every beat rate between the copies is a whole multiple of one rate, so the stack
+                // swooshes in a regular phasing cycle; with golden steps most of them are not, so it shimmers instead. Nothing
+                // sits close to the centre (no slow swell), it is symmetric (the pitch stays centred) and an odd count keeps a centre voice.
+                int c = 0; float r = 1.0f;
+                if (n % 2 == 1) gold[c++] = 0.0f;
+                while (c < n) { gold[c++] = r; gold[c++] = -r; r *= 0.618034f; }
+                std::sort (gold, gold + n);
+            }
             float sum = 0.0f;
             for (int i = 0; i < n; ++i)
             {
                 float o;
                 if (n == 1) o = 0.0f;
+                else if (golden) o = gold[i];
                 else if (n == 7) o = jp[i];
                 else o = -1.0f + 2.0f * (float) i / (float) (n - 1);
                 off[i] = o;
                 const bool centre = std::abs (o) < 1.0e-3f;
                 float g = 1.0f;
                 if (superSaw && n > 1) g = centre ? 1.0f - 0.55f * sideMix : 0.35f + 0.65f * sideMix;
+                if (golden) g /= 1.0f + 0.618034f * std::abs (o);   // golden taper: the outermost voices at 1/phi, less fizz
                 gain[i] = g; sum += g * g;
                 pan[i] = (n == 1) ? 0.0f : ((i % 2 == 0 ? -1.0f : 1.0f) * std::abs (o));
             }
@@ -463,7 +479,13 @@ namespace tsyn
             lowL.assign ((size_t) juce::jmax (1, maxBlock), 0.0f); lowR.assign ((size_t) juce::jmax (1, maxBlock), 0.0f);
             for (auto& v : xo) v = 0.0f;
             dcX[0] = dcX[1] = dcY[0] = dcY[1] = 0.0f; tiltL = tiltR = 0.0f;
-            for (int c = 0; c < 2; ++c) { eqLo[c].reset(); eqHi[c].reset(); }
+            for (int c = 0; c < 2; ++c) { eqLo[c].reset(); eqHi[c].reset(); goldDip[c].reset(); goldAir[c].reset(); }
+            {   // GOLDEN sweetening EQ: a soft dip at phi^2 kHz (2.618 kHz, where synths turn harsh) and a little air at phi^5 kHz (11.09 kHz)
+                const auto dip = juce::IIRCoefficients::makePeakFilter (sampleRate, 2618.0, 1.2, juce::Decibels::decibelsToGain (-1.5f));
+                const auto air = juce::IIRCoefficients::makeHighShelf (sampleRate, juce::jmin (11090.0, sampleRate * 0.4), 0.7, juce::Decibels::decibelsToGain (1.0f));
+                for (int c = 0; c < 2; ++c) { goldDip[c].setCoefficients (dip); goldAir[c].setCoefficients (air); }
+            }
+            goldWasOn = false;
             lastLo = lastHi = 1000.0f;
             compEnv = 0.0f; pFast = pSlow = 0.0f;
         }
@@ -556,6 +578,14 @@ namespace tsyn
                 }
                 eqHi[0].processSamples (L, n); eqHi[1].processSamples (R, n);
             }
+            // ---- GOLDEN sweetening EQ
+            if (f.golden)
+            {
+                if (! goldWasOn) for (int c = 0; c < 2; ++c) { goldDip[c].reset(); goldAir[c].reset(); }
+                goldDip[0].processSamples (L, n); goldDip[1].processSamples (R, n);
+                goldAir[0].processSamples (L, n); goldAir[1].processSamples (R, n);
+            }
+            goldWasOn = f.golden;
             // ---- glue: stereo-linked bus compressor with make-up (denser, louder body)
             if (f.glue > 0.001f)
             {
@@ -666,7 +696,8 @@ namespace tsyn
         std::unique_ptr<juce::dsp::Oversampling<float>> os;
         std::vector<float> lowL, lowR;
         float xo[4] {}, dcX[2] {}, dcY[2] {}, tiltL = 0, tiltR = 0;
-        juce::IIRFilter eqLo[2], eqHi[2];
+        juce::IIRFilter eqLo[2], eqHi[2], goldDip[2], goldAir[2];
+        bool goldWasOn = false;
         float lastLo = 1000.0f, lastHi = 1000.0f, compEnv = 0.0f, pFast = 0.0f, pSlow = 0.0f;
     };
 
@@ -737,7 +768,7 @@ namespace tsyn
             for (int o = 0; o < 2; ++o)
             {
                 const bool ss = prm.wave[o] == SuperSaw;
-                lay[o].build (ss ? juce::jmax (prm.unison[o], 7) : prm.unison[o], ss, prm.shape[o]);
+                lay[o].build (ss ? juce::jmax (prm.unison[o], 7) : prm.unison[o], ss, prm.shape[o], prm.golden);
             }
             const float bendSemis = bend * prm.bendRange;
             // 32-sample sub-blocks: the LFO (vibrato, filter wobble) moves smoothly at any host block size

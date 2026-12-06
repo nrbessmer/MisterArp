@@ -341,7 +341,11 @@ namespace tui
               lfoSync (s, "lfo_sync", "Free = use the RATE knob. A note value locks the LFO to the song tempo."),
               mode (s, "voice_mode", "Poly = chords. Mono = one note, retriggers. Legato = one note, glides between overlapping notes without retriggering (classic lead)."),
               driveType (s, "drive_type", "Distortion after the voices (2x oversampled): Soft (warm), Hard (aggressive), Fold (metallic), Crush (bit-crusher), Tube (asymmetric, thick), Rectify (adds the octave up, raw), Fuzz (near-square, wall of grit)."),
-              delayTime (s, "delay_time", "Delay time as a note value at the song tempo (D = dotted, T = triplet).")
+              delayTime (s, "delay_time", "Delay time as a note value at the song tempo (D = dotted, T = triplet)."),
+              golden (s, "golden", "GOLDEN RATIO", Col::amber,
+                      "Sweetens the sound with the golden ratio (phi = 1.618, the Fibonacci ratio): each unison copy sits 1/phi as far "
+                      "out as the next, so the stack shimmers instead of swooshing in a regular phasing cycle; the outer copies are "
+                      "tapered; and a gentle EQ softens the harsh band at 2.6 kHz and adds a little air at 11 kHz.")
         {
             auto k = [&s, this] (const char* id, const char* cap, juce::Colour c, const char* tip)
             { knobs.push_back (std::make_unique<Knob> (s, id, cap, c, tip)); addChildComponent (*knobs.back()); return knobs.back().get(); };
@@ -433,6 +437,7 @@ namespace tui
             fx.combos = { { &delayTime, 64 }, { &driveType, 76 } };
             for (juce::Component* c : std::initializer_list<juce::Component*> { &wave1, &wave2, &fmRatio, &subWave, &fltType, &lfoShape, &lfoSync, &mode, &driveType, &delayTime })
                 addChildComponent (c);
+            addChildComponent (golden);
 
             if (ownTabs)
             {
@@ -468,6 +473,7 @@ namespace tui
                 for (auto* kn : sec->ks) kn->setVisible (true);
                 for (auto& cb : sec->combos) cb.first->setVisible (true);
             }
+            golden.setVisible (goldenSection() != nullptr);
             resized();
             repaint();
         }
@@ -520,6 +526,8 @@ namespace tui
                     cb.first->setBounds (sec->r.getRight() - 8 - fromRight - cb.second, sec->r.getY() + 5, cb.second, 20);
                     fromRight += cb.second + 6;
                 }
+                if (sec == goldenSection())
+                    golden.setBounds (sec->r.getRight() - 8 - fromRight - 118, sec->r.getY() + 5, 118, 20);
                 // big dials, evenly spaced and centred in their section
                 auto a = sec->r.reduced (8, 6); a.removeFromTop (24);
                 const int n = juce::jmax (1, (int) sec->ks.size());
@@ -538,6 +546,12 @@ namespace tui
             std::vector<std::pair<juce::ComboBox*, int>> combos;
             juce::Rectangle<int> r;
         };
+        // the GOLDEN RATIO switch sits in the CHARACTER header (and on MAIN, in the output header)
+        Section* goldenSection()
+        {
+            for (auto* sec : sectionsOn (page)) if (sec == &chr || sec == &mainOut) return sec;
+            return nullptr;
+        }
         std::vector<Section*> sectionsOn (int p)
         {
             switch (hasMain ? p : p + 1)
@@ -560,6 +574,7 @@ namespace tui
                 pmod { "PITCH / ANALOG", Col::green }, chr { "CHARACTER", Col::amber },
                 mainSound { "SOUND", Col::amber }, mainOut { "DRIVE, SPACE + OUTPUT", Col::violet };
         Choice wave1, wave2, fmRatio, subWave, fltType, lfoShape, lfoSync, mode, driveType, delayTime;
+        Toggle golden;
         juce::OwnedArray<juce::TextButton> tabs;
     };
 }
