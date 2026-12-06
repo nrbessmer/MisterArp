@@ -324,11 +324,15 @@ namespace tui
 
     //==========================================================================
     // Every synth control, in three rows of sections.
+    // Every synth control, on tabbed pages so only a few big dials show at a time:
+    //   MAIN (optional): the dials you reach for most  |  OSC  |  FILTER + ENV  |  MOD + PITCH  |  FX + CHARACTER
+    // ownTabs = false: the editor draws the tabs itself (Mister Arp's single tab row) and calls setPage().
     class SynthPanel : public juce::Component
     {
     public:
-        explicit SynthPanel (APVTS& s)
-            : wave1 (s, "osc1_wave", "Oscillator 1 waveform. SuperSaw = 7 detuned saws (trance/EDM), FM = bell/metallic, Fold = wavefolded sine."),
+        explicit SynthPanel (APVTS& s, bool ownTabs = true, bool withMain = false, juce::Colour accent = Col::pink)
+            : state (s), hasMain (withMain),
+              wave1 (s, "osc1_wave", "Oscillator 1 waveform. SuperSaw = 7 detuned saws (trance/EDM), FM = bell/metallic, Fold = wavefolded sine."),
               wave2 (s, "osc2_wave", "Oscillator 2 waveform."),
               fmRatio (s, "fm_ratio", "FM modulator ratio (for FM waveforms). 2:1 = bright, 3:1 = hollow, 7:1 = bell."),
               subWave (s, "sub_wave", "Sub oscillator shape (one octave below)."),
@@ -340,13 +344,13 @@ namespace tui
               delayTime (s, "delay_time", "Delay time as a note value at the song tempo (D = dotted, T = triplet).")
         {
             auto k = [&s, this] (const char* id, const char* cap, juce::Colour c, const char* tip)
-            { knobs.push_back (std::make_unique<Knob> (s, id, cap, c, tip)); addAndMakeVisible (*knobs.back()); return knobs.back().get(); };
+            { knobs.push_back (std::make_unique<Knob> (s, id, cap, c, tip)); addChildComponent (*knobs.back()); return knobs.back().get(); };
 
             for (int o = 1; o <= 2; ++o)
             {
                 const juce::String p = "osc" + juce::String (o) + "_";
                 const auto c = o == 1 ? Col::pink : Col::violet;
-                auto& row = o == 1 ? osc1 : osc2;
+                auto& row = o == 1 ? osc1.ks : osc2.ks;
                 row.push_back (k ((p + "oct").toRawUTF8(), "OCT", c, "Octave up/down."));
                 row.push_back (k ((p + "semi").toRawUTF8(), "SEMI", c, "Transpose in semitones (+7 = a fifth, +12 = an octave)."));
                 row.push_back (k ((p + "fine").toRawUTF8(), "FINE", c, "Fine tune in cents. A few cents against the other oscillator = thick and wide."));
@@ -355,121 +359,207 @@ namespace tui
                 row.push_back (k ((p + "detune").toRawUTF8(), "DETUNE", c, "How far the unison copies are spread in pitch."));
                 row.push_back (k ((p + "level").toRawUTF8(), "LEVEL", c, "Oscillator volume."));
             }
-            extra.push_back (k ("sub_level", "SUB", Col::cyan, "Sub oscillator one octave down: weight under the lead."));
-            extra.push_back (k ("noise", "NOISE", Col::cyan, "White noise: breath and air."));
-            extra.push_back (k ("spread", "SPREAD", Col::cyan, "Stereo width of the unison copies."));
+            extra.ks.push_back (k ("sub_level", "SUB", Col::cyan, "Sub oscillator one octave down: weight under the lead."));
+            extra.ks.push_back (k ("noise", "NOISE", Col::cyan, "White noise: breath and air."));
+            extra.ks.push_back (k ("spread", "SPREAD", Col::cyan, "Stereo width of the unison copies."));
 
-            filter.push_back (k ("cutoff", "CUTOFF", Col::amber, "Filter cutoff frequency."));
-            filter.push_back (k ("reso", "RESO", Col::amber, "Resonance: emphasis at the cutoff. High = squelchy/acid."));
-            filter.push_back (k ("flt_env", "ENV AMT", Col::amber, "How much the filter envelope opens (+) or closes (-) the filter."));
-            filter.push_back (k ("flt_key", "KEY", Col::amber, "Key tracking: higher notes open the filter more."));
-            filter.push_back (k ("flt_drive", "DRIVE", Col::amber, "Overdrives the filter input (warm to gritty)."));
-            fenv.push_back (k ("flt_a", "A", Col::amber, "Filter envelope attack."));
-            fenv.push_back (k ("flt_d", "D", Col::amber, "Filter envelope decay. Short = plucky, long = sweeping."));
-            fenv.push_back (k ("flt_s", "S", Col::amber, "Filter envelope sustain level."));
-            fenv.push_back (k ("flt_r", "R", Col::amber, "Filter envelope release."));
-            aenv.push_back (k ("amp_a", "A", Col::green, "Volume attack. Short = punchy, long = swelling."));
-            aenv.push_back (k ("amp_d", "D", Col::green, "Volume decay."));
-            aenv.push_back (k ("amp_s", "S", Col::green, "Volume sustain level while the key is held."));
-            aenv.push_back (k ("amp_r", "R", Col::green, "Volume release after the key is let go."));
+            filter.ks.push_back (k ("cutoff", "CUTOFF", Col::amber, "Filter cutoff frequency."));
+            filter.ks.push_back (k ("reso", "RESO", Col::amber, "Resonance: emphasis at the cutoff. High = squelchy/acid."));
+            filter.ks.push_back (k ("flt_env", "ENV AMT", Col::amber, "How much the filter envelope opens (+) or closes (-) the filter."));
+            filter.ks.push_back (k ("flt_key", "KEY", Col::amber, "Key tracking: higher notes open the filter more."));
+            filter.ks.push_back (k ("flt_drive", "DRIVE", Col::amber, "Overdrives the filter input (warm to gritty)."));
+            fenv.ks.push_back (k ("flt_a", "A", Col::amber, "Filter envelope attack."));
+            fenv.ks.push_back (k ("flt_d", "D", Col::amber, "Filter envelope decay. Short = plucky, long = sweeping."));
+            fenv.ks.push_back (k ("flt_s", "S", Col::amber, "Filter envelope sustain level."));
+            fenv.ks.push_back (k ("flt_r", "R", Col::amber, "Filter envelope release."));
+            aenv.ks.push_back (k ("amp_a", "A", Col::green, "Volume attack. Short = punchy, long = swelling."));
+            aenv.ks.push_back (k ("amp_d", "D", Col::green, "Volume decay."));
+            aenv.ks.push_back (k ("amp_s", "S", Col::green, "Volume sustain level while the key is held."));
+            aenv.ks.push_back (k ("amp_r", "R", Col::green, "Volume release after the key is let go."));
 
-            lfo.push_back (k ("lfo_rate", "RATE", Col::cyan, "LFO speed (when SYNC is Free)."));
-            lfo.push_back (k ("lfo_pitch", "VIBRATO", Col::cyan, "LFO to pitch (up to a semitone). The mod wheel adds vibrato too."));
-            lfo.push_back (k ("lfo_cutoff", "> FILTER", Col::cyan, "LFO to filter cutoff: wobble and sweeps."));
-            lfo.push_back (k ("lfo_amp", "> VOLUME", Col::cyan, "LFO to volume: tremolo / gating."));
-            lfo.push_back (k ("lfo_shapemod", "> SHAPE", Col::cyan, "LFO to oscillator SHAPE: PWM, moving supersaws, evolving FM."));
-            lfo.push_back (k ("lfo_delay", "DELAY", Col::cyan, "Time before the LFO fades in on each new note: vibrato that arrives late, like a singer."));
-            voice.push_back (k ("glide", "GLIDE", Col::pink, "Portamento time between notes."));
-            voice.push_back (k ("bend_range", "BEND", Col::pink, "Pitch-bend range in semitones."));
-            voice.push_back (k ("vel_sens", "VELOCITY", Col::pink, "How much key velocity changes the volume."));
-            fx.push_back (k ("drive", "DRIVE", Col::violet, "Distortion amount (choose the type above)."));
-            fx.push_back (k ("chorus", "CHORUS", Col::violet, "Chorus: wider, shimmering."));
-            fx.push_back (k ("delay", "DELAY", Col::violet, "Ping-pong delay level."));
-            fx.push_back (k ("delay_fb", "FEEDBACK", Col::violet, "Delay repeats."));
-            fx.push_back (k ("reverb", "REVERB", Col::violet, "Reverb level."));
-            fx.push_back (k ("reverb_size", "SIZE", Col::violet, "Reverb room size."));
-            fx.push_back (k ("width", "WIDTH", Col::violet, "Stereo width: 0 = mono, 100% = normal, 200% = extra wide."));
-            fx.push_back (k ("volume", "VOLUME", Col::text, "Output volume."));
+            lfo.ks.push_back (k ("lfo_rate", "RATE", Col::cyan, "LFO speed (when SYNC is Free)."));
+            lfo.ks.push_back (k ("lfo_pitch", "VIBRATO", Col::cyan, "LFO to pitch (up to a semitone). The mod wheel adds vibrato too."));
+            lfo.ks.push_back (k ("lfo_cutoff", "> FILTER", Col::cyan, "LFO to filter cutoff: wobble and sweeps."));
+            lfo.ks.push_back (k ("lfo_amp", "> VOLUME", Col::cyan, "LFO to volume: tremolo / gating."));
+            lfo.ks.push_back (k ("lfo_shapemod", "> SHAPE", Col::cyan, "LFO to oscillator SHAPE: PWM, moving supersaws, evolving FM."));
+            lfo.ks.push_back (k ("lfo_delay", "DELAY", Col::cyan, "Time before the LFO fades in on each new note: vibrato that arrives late, like a singer."));
+            voice.ks.push_back (k ("glide", "GLIDE", Col::pink, "Portamento time between notes."));
+            voice.ks.push_back (k ("bend_range", "BEND", Col::pink, "Pitch-bend range in semitones."));
+            voice.ks.push_back (k ("vel_sens", "VELOCITY", Col::pink, "How much key velocity changes the volume."));
+            fx.ks.push_back (k ("drive", "DRIVE", Col::violet, "Distortion amount (choose the type above)."));
+            fx.ks.push_back (k ("chorus", "CHORUS", Col::violet, "Chorus: wider, shimmering."));
+            fx.ks.push_back (k ("delay", "DELAY", Col::violet, "Ping-pong delay level."));
+            fx.ks.push_back (k ("delay_fb", "FEEDBACK", Col::violet, "Delay repeats."));
+            fx.ks.push_back (k ("reverb", "REVERB", Col::violet, "Reverb level."));
+            fx.ks.push_back (k ("reverb_size", "SIZE", Col::violet, "Reverb room size."));
+            fx.ks.push_back (k ("width", "WIDTH", Col::violet, "Stereo width: 0 = mono, 100% = normal, 200% = extra wide."));
+            fx.ks.push_back (k ("volume", "VOLUME", Col::text, "Output volume."));
 
-            pmod.push_back (k ("master_oct", "OCTAVE", Col::green, "Moves the whole synth up or down in octaves (both oscillators and the sub): play a lead as a bass, or a bass up high."));
-            pmod.push_back (k ("master_pitch", "PITCH", Col::green, "Transposes the whole synth in semitones: put a preset in the key of your track without moving your notes."));
-            pmod.push_back (k ("pitch_env", "PITCH ENV", Col::green, "Pitch jump at the start of each note, falling back to the note: +12..+36 = a zap or laser, -12 = a dive, +24 with a short decay = a kick-like thump."));
-            pmod.push_back (k ("pitch_decay", "P DECAY", Col::green, "How fast the pitch envelope falls back. Short = a click of impact, long = a sweep."));
-            pmod.push_back (k ("drift", "DRIFT", Col::green, "Analog drift: each note is tuned and filtered a little differently and the pitch wanders slowly, like an old poly synth."));
-            pmod.push_back (k ("flt_vel", "VEL>FLT", Col::green, "How much key velocity opens the filter envelope: hit harder for brighter notes."));
-            chr.push_back (k ("low_keep", "LOW KEEP", Col::amber, "Keeps the bass below about 150 Hz out of the drive: all the grit on top, a deep clean low end under it."));
-            chr.push_back (k ("tone", "TONE", Col::amber, "Tilt after the drive: left = darker and heavier, right = brighter and more cutting."));
-            chr.push_back (k ("eq_low", "LOW", Col::amber, "Low shelf at 100 Hz (+-12 dB): weight and depth."));
-            chr.push_back (k ("eq_high", "HIGH", Col::amber, "High shelf at 6 kHz (+-12 dB): air and bite."));
-            chr.push_back (k ("glue", "GLUE", Col::amber, "Bus compressor with make-up gain: denser, louder, more solid; high settings pump."));
-            chr.push_back (k ("punch", "PUNCH", Col::amber, "Transient shaper: lifts the start of every note for more impact (up to +12 dB)."));
+            pmod.ks.push_back (k ("master_oct", "OCTAVE", Col::green, "Moves the whole synth up or down in octaves (both oscillators and the sub): play a lead as a bass, or a bass up high."));
+            pmod.ks.push_back (k ("master_pitch", "PITCH", Col::green, "Transposes the whole synth in semitones: put a preset in the key of your track without moving your notes."));
+            pmod.ks.push_back (k ("pitch_env", "PITCH ENV", Col::green, "Pitch jump at the start of each note, falling back to the note: +12..+36 = a zap or laser, -12 = a dive, +24 with a short decay = a kick-like thump."));
+            pmod.ks.push_back (k ("pitch_decay", "P DECAY", Col::green, "How fast the pitch envelope falls back. Short = a click of impact, long = a sweep."));
+            pmod.ks.push_back (k ("drift", "DRIFT", Col::green, "Analog drift: each note is tuned and filtered a little differently and the pitch wanders slowly, like an old poly synth."));
+            pmod.ks.push_back (k ("flt_vel", "VEL>FLT", Col::green, "How much key velocity opens the filter envelope: hit harder for brighter notes."));
+            chr.ks.push_back (k ("low_keep", "LOW KEEP", Col::amber, "Keeps the bass below about 150 Hz out of the drive: all the grit on top, a deep clean low end under it."));
+            chr.ks.push_back (k ("tone", "TONE", Col::amber, "Tilt after the drive: left = darker and heavier, right = brighter and more cutting."));
+            chr.ks.push_back (k ("eq_low", "LOW", Col::amber, "Low shelf at 100 Hz (+-12 dB): weight and depth."));
+            chr.ks.push_back (k ("eq_high", "HIGH", Col::amber, "High shelf at 6 kHz (+-12 dB): air and bite."));
+            chr.ks.push_back (k ("glue", "GLUE", Col::amber, "Bus compressor with make-up gain: denser, louder, more solid; high settings pump."));
+            chr.ks.push_back (k ("punch", "PUNCH", Col::amber, "Transient shaper: lifts the start of every note for more impact (up to +12 dB)."));
 
+            if (hasMain)
+            {   // the same parameters as on the other pages, gathered on one page
+                mainSound.ks.push_back (k ("cutoff", "CUTOFF", Col::amber, "Filter cutoff: darker or brighter."));
+                mainSound.ks.push_back (k ("reso", "RESO", Col::amber, "Resonance: emphasis at the cutoff. High = squelchy/acid."));
+                mainSound.ks.push_back (k ("flt_env", "ENV AMT", Col::amber, "How much the filter envelope opens (+) or closes (-) the filter."));
+                mainSound.ks.push_back (k ("amp_a", "ATTACK", Col::green, "Volume attack. Short = punchy, long = swelling."));
+                mainSound.ks.push_back (k ("amp_r", "RELEASE", Col::green, "Volume release after the key is let go."));
+                mainSound.ks.push_back (k ("glide", "GLIDE", Col::pink, "Portamento time between notes."));
+                mainOut.ks.push_back (k ("drive", "DRIVE", Col::violet, "Distortion amount (the type is on the FX + CHARACTER page)."));
+                mainOut.ks.push_back (k ("chorus", "CHORUS", Col::violet, "Chorus: wider, shimmering."));
+                mainOut.ks.push_back (k ("delay", "DELAY", Col::violet, "Ping-pong delay level."));
+                mainOut.ks.push_back (k ("reverb", "REVERB", Col::violet, "Reverb level."));
+                mainOut.ks.push_back (k ("width", "WIDTH", Col::violet, "Stereo width: 0 = mono, 100% = normal, 200% = extra wide."));
+                mainOut.ks.push_back (k ("volume", "VOLUME", Col::text, "Output volume."));
+            }
+
+            osc1.combos = { { &wave1, 110 } };
+            osc2.combos = { { &wave2, 110 }, { &fmRatio, 64 } };
+            extra.combos = { { &subWave, 78 } };
+            filter.combos = { { &fltType, 82 } };
+            lfo.combos = { { &lfoSync, 70 }, { &lfoShape, 82 } };
+            voice.combos = { { &mode, 76 } };
+            fx.combos = { { &delayTime, 64 }, { &driveType, 76 } };
             for (juce::Component* c : std::initializer_list<juce::Component*> { &wave1, &wave2, &fmRatio, &subWave, &fltType, &lfoShape, &lfoSync, &mode, &driveType, &delayTime })
-                addAndMakeVisible (c);
+                addChildComponent (c);
+
+            if (ownTabs)
+            {
+                for (int i = 0; i < numPages(); ++i)
+                {
+                    auto* t = tabs.add (new juce::TextButton (pageName (i)));
+                    t->setClickingTogglesState (false);
+                    t->setColour (juce::TextButton::buttonOnColourId, accent);
+                    t->onClick = [this, i] { setPage (i); };
+                    addAndMakeVisible (t);
+                }
+            }
+            setPage ((int) state.state.getProperty ("ui_page", 0));
+        }
+
+        int numPages() const { return hasMain ? 5 : 4; }
+        juce::String pageName (int i) const
+        {
+            static const char* n[] = { "MAIN", "OSC", "FILTER + ENV", "MOD + PITCH", "FX + CHARACTER" };
+            return n[juce::jlimit (0, 4, hasMain ? i : i + 1)];
+        }
+        int getPage() const { return page; }
+        void setPage (int p)
+        {
+            page = juce::jlimit (0, numPages() - 1, p);
+            state.state.setProperty ("ui_page", page, nullptr);   // the editor opens on the page you left it on
+            for (int i = 0; i < tabs.size(); ++i) tabs[i]->setToggleState (i == page, juce::dontSendNotification);
+            for (auto& kn : knobs) kn->setVisible (false);
+            for (juce::Component* c : std::initializer_list<juce::Component*> { &wave1, &wave2, &fmRatio, &subWave, &fltType, &lfoShape, &lfoSync, &mode, &driveType, &delayTime })
+                c->setVisible (false);
+            for (auto* sec : sectionsOn (page))
+            {
+                for (auto* kn : sec->ks) kn->setVisible (true);
+                for (auto& cb : sec->combos) cb.first->setVisible (true);
+            }
+            resized();
+            repaint();
         }
 
         void paint (juce::Graphics& g) override
         {
-            paintSection (g, rOsc1, "OSC 1", Col::pink);
-            paintSection (g, rOsc2, "OSC 2", Col::violet);
-            paintSection (g, rExtra, "SUB / NOISE", Col::cyan);
-            paintSection (g, rFilter, "FILTER", Col::amber);
-            paintSection (g, rFenv, "FILTER ENV", Col::amber);
-            paintSection (g, rAenv, "AMP ENV", Col::green);
-            paintSection (g, rLfo, "LFO", Col::cyan);
-            paintSection (g, rVoice, "VOICE", Col::pink);
-            paintSection (g, rFx, "FX", Col::violet);
-            paintSection (g, rPmod, "PITCH / ANALOG", Col::green);
-            paintSection (g, rChr, "CHARACTER", Col::amber);
+            for (auto* sec : sectionsOn (page)) paintSection (g, sec->r, sec->title, sec->colour);
         }
 
         void resized() override
         {
             auto b = getLocalBounds();
-            const int gap = 8;
-            const int rowH = (b.getHeight() - 3 * gap) / 4;
-            auto r1 = b.removeFromTop (rowH); b.removeFromTop (gap);
-            auto r2 = b.removeFromTop (rowH); b.removeFromTop (gap);
-            auto r3 = b.removeFromTop (rowH); b.removeFromTop (gap);
-            auto r4 = b;
-
-            const int W = r1.getWidth();
-            rOsc1 = r1.removeFromLeft ((W - 2 * gap) * 7 / 17); r1.removeFromLeft (gap);
-            rOsc2 = r1.removeFromLeft ((W - 2 * gap) * 7 / 17); r1.removeFromLeft (gap);
-            rExtra = r1;
-            rFilter = r2.removeFromLeft ((W - 2 * gap) * 7 / 17); r2.removeFromLeft (gap);
-            rFenv = r2.removeFromLeft ((r2.getWidth() - gap) / 2); r2.removeFromLeft (gap);
-            rAenv = r2;
-            rLfo = r3.removeFromLeft ((W - 2 * gap) * 6 / 19); r3.removeFromLeft (gap);
-            rVoice = r3.removeFromLeft ((W - 2 * gap) * 3 / 19); r3.removeFromLeft (gap);
-            rFx = r3;
-            rPmod = r4.removeFromLeft ((W - gap) / 2); r4.removeFromLeft (gap);
-            rChr = r4;
-
-            auto titleCombo = [] (juce::Rectangle<int> sec, juce::ComboBox& box, int w, int fromRight = 0)
-            { box.setBounds (sec.getRight() - 8 - fromRight - w, sec.getY() + 5, w, 20); };
-            auto lay = [] (juce::Rectangle<int> sec, const std::vector<Knob*>& ks, int slots = 0)
+            if (! tabs.isEmpty())
             {
-                auto a = sec.reduced (6, 4); a.removeFromTop (24);
-                const int n = slots > 0 ? slots : (int) ks.size();
-                const int w = a.getWidth() / juce::jmax (1, n);
-                for (auto* k : ks) k->setBounds (a.removeFromLeft (w).withSizeKeepingCentre (juce::jmin (w, 78), a.getHeight()));
+                auto row = b.removeFromTop (28);
+                for (auto* t : tabs) { t->setBounds (row.removeFromLeft (juce::jmax (96, t->getBestWidthForHeight (28) + 24))); row.removeFromLeft (6); }
+                b.removeFromTop (8);
+            }
+            const int gap = 8;
+            const int rowH = (b.getHeight() - gap) / 2;
+            auto r1 = b.removeFromTop (rowH); b.removeFromTop (gap);
+            auto r2 = b;
+            // two rows per page; the numbers share a row out by weight
+            auto split = [gap] (juce::Rectangle<int> row, std::initializer_list<std::pair<Section*, int>> parts)
+            {
+                int total = 0; for (auto& p : parts) total += p.second;
+                const int avail = row.getWidth() - gap * ((int) parts.size() - 1);
+                int i = 0;
+                for (auto& p : parts)
+                {
+                    const bool last = ++i == (int) parts.size();
+                    p.first->r = last ? row : row.removeFromLeft (avail * p.second / total);
+                    if (! last) row.removeFromLeft (gap);
+                }
             };
-            titleCombo (rOsc1, wave1, 110); lay (rOsc1, osc1);
-            titleCombo (rOsc2, wave2, 110); titleCombo (rOsc2, fmRatio, 64, 116); lay (rOsc2, osc2);
-            titleCombo (rExtra, subWave, 78); lay (rExtra, extra);
-            titleCombo (rFilter, fltType, 82); lay (rFilter, filter);
-            lay (rFenv, fenv); lay (rAenv, aenv);
-            titleCombo (rLfo, lfoSync, 70); titleCombo (rLfo, lfoShape, 82, 76); lay (rLfo, lfo);
-            titleCombo (rVoice, mode, 76); lay (rVoice, voice);
-            titleCombo (rFx, delayTime, 64); titleCombo (rFx, driveType, 76, 70); lay (rFx, fx);
-            lay (rPmod, pmod); lay (rChr, chr);
+            const int pg = hasMain ? page : page + 1;
+            switch (pg)
+            {
+                case 0:  split (r1, { { &mainSound, 1 } }); split (r2, { { &mainOut, 1 } }); break;
+                case 1:  split (r1, { { &osc1, 1 } }); split (r2, { { &osc2, 7 }, { &extra, 3 } }); break;
+                case 2:  split (r1, { { &filter, 1 } }); split (r2, { { &fenv, 1 }, { &aenv, 1 } }); break;
+                case 3:  split (r1, { { &lfo, 6 }, { &voice, 3 } }); split (r2, { { &pmod, 1 } }); break;
+                default: split (r1, { { &fx, 1 } }); split (r2, { { &chr, 1 } }); break;
+            }
+            for (auto* sec : sectionsOn (page))
+            {
+                int fromRight = 0;
+                for (auto& cb : sec->combos)
+                {
+                    cb.first->setBounds (sec->r.getRight() - 8 - fromRight - cb.second, sec->r.getY() + 5, cb.second, 20);
+                    fromRight += cb.second + 6;
+                }
+                // big dials, evenly spaced and centred in their section
+                auto a = sec->r.reduced (8, 6); a.removeFromTop (24);
+                const int n = juce::jmax (1, (int) sec->ks.size());
+                const int slot = juce::jmin (a.getWidth() / n, 132);
+                auto row = a.withSizeKeepingCentre (slot * n, a.getHeight());
+                for (auto* kn : sec->ks)
+                    kn->setBounds (row.removeFromLeft (slot).withSizeKeepingCentre (juce::jmin (slot - 6, 104), juce::jmin (a.getHeight(), 128)));
+            }
         }
 
     private:
+        struct Section
+        {
+            juce::String title; juce::Colour colour;
+            std::vector<Knob*> ks;
+            std::vector<std::pair<juce::ComboBox*, int>> combos;
+            juce::Rectangle<int> r;
+        };
+        std::vector<Section*> sectionsOn (int p)
+        {
+            switch (hasMain ? p : p + 1)
+            {
+                case 0:  return { &mainSound, &mainOut };
+                case 1:  return { &osc1, &osc2, &extra };
+                case 2:  return { &filter, &fenv, &aenv };
+                case 3:  return { &lfo, &voice, &pmod };
+                default: return { &fx, &chr };
+            }
+        }
+
+        APVTS& state;
+        const bool hasMain;
+        int page = 0;
         std::vector<std::unique_ptr<Knob>> knobs;
-        std::vector<Knob*> osc1, osc2, extra, filter, fenv, aenv, lfo, voice, fx, pmod, chr;
+        Section osc1 { "OSC 1", Col::pink }, osc2 { "OSC 2", Col::violet }, extra { "SUB / NOISE", Col::cyan },
+                filter { "FILTER", Col::amber }, fenv { "FILTER ENV", Col::amber }, aenv { "AMP ENV", Col::green },
+                lfo { "LFO", Col::cyan }, voice { "VOICE", Col::pink }, fx { "FX", Col::violet },
+                pmod { "PITCH / ANALOG", Col::green }, chr { "CHARACTER", Col::amber },
+                mainSound { "SOUND", Col::amber }, mainOut { "DRIVE, SPACE + OUTPUT", Col::violet };
         Choice wave1, wave2, fmRatio, subWave, fltType, lfoShape, lfoSync, mode, driveType, delayTime;
-        juce::Rectangle<int> rOsc1, rOsc2, rExtra, rFilter, rFenv, rAenv, rLfo, rVoice, rFx, rPmod, rChr;
+        juce::OwnedArray<juce::TextButton> tabs;
     };
 }

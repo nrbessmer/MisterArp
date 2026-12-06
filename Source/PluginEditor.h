@@ -62,7 +62,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void timerCallback() override;   // public so tests / the video renderer can drive it
-    void showPage (int page);
+    void showPage (int page);   // 0 ARP, 1 MORPH, 2.. the sound pages (OSC, FILTER, MOD, FX)
+    static constexpr int numPages = 6;
 
     MisterArpProcessor& proc;
     tui::LnF lnf;
@@ -70,7 +71,7 @@ public:
     juce::Image logo;
     tui::PresetBar presetBar;
     tui::Scope scope;
-    juce::TextButton arpTab { "ARP" }, soundTab { "SOUND" };
+    juce::OwnedArray<juce::TextButton> pageTabs;
     tui::Toggle arpOn, latch;
     tui::Choice mode, rate, key, scale, bars, morphBars, morphCurve;
     std::vector<tui::Knob*> morphKnobs;
@@ -84,7 +85,7 @@ public:
     juce::MidiKeyboardComponent keyboard;
     juce::TooltipWindow tooltips { this, 500 };
     int page = 0;
-    juce::Rectangle<int> rPattern, rScale, rQuick, rGrid, rTop, rMorph, rMorphBar;
+    juce::Rectangle<int> rPattern, rScale, rQuick, rGrid, rTop, rMorph, rMorphBar, rArpGrid, rMorphGrid;
     float shownMorph = -2.0f;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MisterArpEditor)
 };

@@ -289,13 +289,14 @@ int main (int argc, char** argv)
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         auto* e = static_cast<MisterArpEditor*> (ed.get());
         e->timerCallback();
-        for (int pg : { 0, 1 })
+        static const char* names[] = { "arp", "morph", "osc", "filter", "mod", "fx" };
+        for (int pg = 0; pg < MisterArpEditor::numPages; ++pg)
         {
             e->showPage (pg);
             auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
-            juce::File f = outDir.getChildFile (pg == 0 ? "ui_arp.png" : "ui_sound.png"); f.deleteFile();
+            juce::File f = outDir.getChildFile (juce::String ("ui_") + names[pg] + ".png"); f.deleteFile();
             juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
-            check (img.isValid(), juce::String ("editor page ") + (pg == 0 ? "ARP" : "SOUND") + " draws", f.getFileName());
+            check (img.isValid(), juce::String ("editor page ") + juce::String (names[pg]).toUpperCase() + " draws", f.getFileName());
         }
     }
     p.setPlayHead (nullptr);

@@ -226,7 +226,7 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
       bars (p.apvts, "arp_bars", "How many bars DRAG MIDI exports."),
       morphBars (p.apvts, "morph_bars", "MORPH: how long one morph takes, locked to the song. Off = the sound stays as set."),
       morphCurve (p.apvts, "morph_curve", "Sweep: there and back. Ramp: builds, then snaps back. Steps: four states per cycle. Random: a new state every bar."),
-      grid (p), dragMidi (p), panel (p.apvts),
+      grid (p), dragMidi (p), panel (p.apvts, false),
       keyboard (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
 {
     lnf.setAccent (Col::cyan);
@@ -261,12 +261,26 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
     morphKnobs.push_back (k ("morph_fx", "SPACE", Col::amber, "Delay and reverb added at the top of the morph."));
     addAndMakeVisible (morphBars); addAndMakeVisible (morphCurve);
 
-    arpTab.setClickingTogglesState (false); soundTab.setClickingTogglesState (false);
-    arpTab.onClick = [this] { showPage (0); }; soundTab.onClick = [this] { showPage (1); };
-    arpTab.setTooltip ("Arpeggiator: pattern, steps, scale and drag-out MIDI.");
-    soundTab.setTooltip ("Every synth control: oscillators, filter, envelopes, LFO, FX.");
-    for (auto* t : { &arpTab, &soundTab }) t->setColour (juce::TextButton::buttonOnColourId, Col::pink);
+    {   // one row of tabs: the arp, the morph, then the synth's pages
+        static const char* names[numPages] = { "ARP", "MORPH", "OSC", "FILTER", "MOD", "FX" };
+        static const char* tips[numPages] = { "Arpeggiator: pattern, steps, scale, quick sound and drag-out MIDI.",
+                                              "MORPH: the sound drifts over the bars, locked to the song.",
+                                              "Oscillators 1 and 2, sub and noise.",
+                                              "Filter, filter envelope and volume envelope.",
+                                              "LFO, voice, pitch envelope and analog drift.",
+                                              "Drive, chorus, delay, reverb, output and character (low keep, tone, EQ, glue, punch)." };
+        for (int i = 0; i < numPages; ++i)
+        {
+            auto* t = pageTabs.add (new juce::TextButton (names[i]));
+            t->setClickingTogglesState (false);
+            t->setColour (juce::TextButton::buttonOnColourId, Col::pink);
+            t->setTooltip (tips[i]);
+            t->onClick = [this, i] { showPage (i); };
+            addAndMakeVisible (t);
+        }
+    }
 
+    status.setJustificationType (juce::Justification::centredRight);
     status.setFont (juce::FontOptions (11.5f)); status.setColour (juce::Label::textColourId, Col::dim);
     status.setText ("Hold a chord to start the arp. Drag MIDI exports it to your DAW.", juce::dontSendNotification);
     dragMidi.onStatus = [this] (const juce::String& s) { status.setText (s, juce::dontSendNotification); };
@@ -281,12 +295,12 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
     keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, Col::pink.withAlpha (0.35f));
     keyboard.setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colours::transparentBlack);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &presetBar, &scope, &arpTab, &soundTab, &arpOn, &latch, &mode, &rate, &key, &scale,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &presetBar, &scope, &arpOn, &latch, &mode, &rate, &key, &scale,
                                                                           &bars, &grid, &dragMidi, &status, &tempoLabel, &panel, &keyboard })
         addAndMakeVisible (c);
 
-    setSize (1100, 850);
-    showPage (0);
+    setSize (1100, 760);
+    showPage (juce::jlimit (0, numPages - 1, (int) proc.apvts.state.getProperty ("ui_arp_page", 0)));
     startTimerHz (30);
 
     tully::addActivation (*this);   // activation screen until this Mac is licensed
@@ -296,26 +310,34 @@ MisterArpEditor::~MisterArpEditor() { stopTimer(); setLookAndFeel (nullptr); }
 
 void MisterArpEditor::showPage (int p)
 {
-    page = p;
-    arpTab.setToggleState (p == 0, juce::dontSendNotification);
-    soundTab.setToggleState (p == 1, juce::dontSendNotification);
-    const bool a = p == 0;
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &mode, &rate, &key, &scale, &grid, &morphBars, &morphCurve }) c->setVisible (a);
-    for (auto& kn : knobs) kn->setVisible (a);
-    panel.setVisible (! a);
+    page = juce::jlimit (0, numPages - 1, p);
+    proc.apvts.state.setProperty ("ui_arp_page", page, nullptr);   // the editor opens on the page you left it on
+    for (int i = 0; i < pageTabs.size(); ++i) pageTabs[i]->setToggleState (i == page, juce::dontSendNotification);
+    const bool a = page == 0, m = page == 1;
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &mode, &rate, &key, &scale }) c->setVisible (a);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &morphBars, &morphCurve }) c->setVisible (m);
+    for (auto& kn : knobs)
+    {
+        const bool isMorph = std::find (morphKnobs.begin(), morphKnobs.end(), kn.get()) != morphKnobs.end();
+        kn->setVisible (isMorph ? m : a);
+    }
+    grid.setVisible (a || m); status.setVisible (a || m);
+    panel.setVisible (page >= 2);
+    if (page >= 2) panel.setPage (page - 2);
+    resized();
     repaint();
 }
 
 void MisterArpEditor::timerCallback()
 {
-    if (page == 0 && std::abs (proc.morphNow.load() - shownMorph) > 0.005f) { shownMorph = proc.morphNow.load(); repaint (rMorphBar.expanded (4, 20)); }
+    if (page == 1 && std::abs (proc.morphNow.load() - shownMorph) > 0.005f) { shownMorph = proc.morphNow.load(); repaint (rMorphBar.expanded (4, 20)); }
     scope.refresh();
     presetBar.sync();
     const bool on = proc.apvts.getRawParameterValue ("arp_on")->load() > 0.5f;
     grid.setPlayingStep (on ? proc.arp.currentStep.load() : -1);
     const juce::String t = juce::String (juce::roundToInt (proc.tempo.load())) + " BPM" + (proc.hostTempo.load() ? "  (from your DAW)" : "  (TEMPO knob)");
     if (tempoLabel.getText() != t) tempoLabel.setText (t, juce::dontSendNotification);
-    if (page == 0) grid.repaint();
+    if (page <= 1) grid.repaint();
 }
 
 void MisterArpEditor::paint (juce::Graphics& g)
@@ -328,7 +350,11 @@ void MisterArpEditor::paint (juce::Graphics& g)
         tui::paintSection (g, rScale, "SCALE + TEMPO", Col::amber);
         tui::paintSection (g, rQuick, "QUICK SOUND", Col::pink);
         tui::paintSection (g, rGrid, "STEPS", Col::pink);
+    }
+    else if (page == 1)
+    {
         tui::paintSection (g, rMorph, "MORPH  -  the sound drifts over the bars", Col::amber);
+        tui::paintSection (g, rGrid, "STEPS", Col::pink);
         {   // where the morph is now
             auto bar = rMorphBar.toFloat();
             g.setColour (neon::Pal::night0); g.fillRoundedRectangle (bar, 3.0f);
@@ -359,14 +385,13 @@ void MisterArpEditor::resized()
     rTop = b.removeFromTop (28);
     {
         auto r = rTop;
-        arpTab.setBounds (r.removeFromLeft (84)); r.removeFromLeft (4);
-        soundTab.setBounds (r.removeFromLeft (84)); r.removeFromLeft (12);
+        for (auto* t : pageTabs) { t->setBounds (r.removeFromLeft (juce::jmax (62, t->getBestWidthForHeight (28) + 22))); r.removeFromLeft (4); }
+        r.removeFromLeft (8);
         arpOn.setBounds (r.removeFromLeft (78)); r.removeFromLeft (4);
         latch.setBounds (r.removeFromLeft (70)); r.removeFromLeft (12);
         dragMidi.setBounds (r.removeFromRight (120)); r.removeFromRight (4);
         bars.setBounds (r.removeFromRight (82).reduced (0, 2)); r.removeFromRight (10);
-        tempoLabel.setBounds (r.removeFromRight (190));
-        status.setBounds (r);
+        tempoLabel.setBounds (r.removeFromRight (juce::jmin (190, r.getWidth())));
     }
     b.removeFromTop (8);
     keyboard.setBounds (b.removeFromBottom (64));
@@ -375,21 +400,23 @@ void MisterArpEditor::resized()
 
     panel.setBounds (b);
 
-    // ARP page
-    auto top = b.removeFromTop (128);
-    b.removeFromTop (8);
-    rMorph = b.removeFromTop (104); b.removeFromTop (8);
-    rGrid = b;
+    // ARP page: pattern, scale + tempo, quick sound, then the steps
+    auto top = b.withHeight (128);
+    rArpGrid = b.withTrimmedTop (128 + 8);
+    // MORPH page: the morph, then the steps
+    rMorph = b.withHeight (150);
+    rMorphGrid = b.withTrimmedTop (150 + 8);
+    rGrid = page == 1 ? rMorphGrid : rArpGrid;
     {
-        auto a = rMorph.reduced (8, 4); a.removeFromTop (24);
-        auto combos = a.removeFromLeft (130);
+        auto a = rMorph.reduced (8, 6); a.removeFromTop (24);
+        auto combos = a.removeFromLeft (130).withSizeKeepingCentre (130, 60);
         morphBars.setBounds (combos.removeFromTop (26).reduced (0, 1)); combos.removeFromTop (8);
         morphCurve.setBounds (combos.removeFromTop (26).reduced (0, 1));
         a.removeFromLeft (8);
         rMorphBar = a.removeFromRight (220).withSizeKeepingCentre (200, 10).translated (0, 8);
         a.removeFromRight (8);
         const int w = a.getWidth() / (int) morphKnobs.size();
-        for (auto* kn : morphKnobs) kn->setBounds (a.removeFromLeft (w));
+        for (auto* kn : morphKnobs) kn->setBounds (a.removeFromLeft (w).withSizeKeepingCentre (juce::jmin (w - 6, 100), a.getHeight()));
     }
     rPattern = top.removeFromLeft (430); top.removeFromLeft (8);
     rScale = top.removeFromLeft (250); top.removeFromLeft (8);
@@ -418,4 +445,5 @@ void MisterArpEditor::resized()
         for (auto* kn : quick) kn->setBounds (a.removeFromLeft (w));
     }
     grid.setBounds (rGrid.reduced (10, 8).withTrimmedTop (22));
+    status.setBounds (rGrid.getX() + 90, rGrid.getY() + 4, rGrid.getWidth() - 100, 18);   // in the STEPS title bar
 }
