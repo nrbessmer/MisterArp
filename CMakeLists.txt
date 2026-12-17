@@ -68,4 +68,16 @@ if(MA_TESTS)
   endforeach()
   target_sources(MATest PRIVATE Tests/ArpTest.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
   target_sources(MAVideo PRIVATE Tests/VideoRender.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+
+  # Licence end-to-end test (client code <-> the real service code on a fake Stripe): see Tests/LicenceE2E.cpp.
+  # Run it with the stand-in server from the website assets: licence-service/client/tests/run_e2e.sh <build dir>
+  set(TULLY_E2E_PORT 8799 CACHE STRING "Port of the local stand-in licence server")
+  juce_add_console_app(LicenceE2E PRODUCT_NAME "LicenceE2E")
+  target_sources(LicenceE2E PRIVATE Tests/LicenceE2E.cpp)
+  target_compile_definitions(LicenceE2E PRIVATE JucePlugin_Name="Mister Arp" JucePlugin_VersionString="1.0.0" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+      JUCE_MODAL_LOOPS_PERMITTED=1 TULLY_NO_PLUGIN_WRAPPER_CHECK=1
+      TULLY_TEST_MACHINE="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      TULLY_TEST_LICENCE_DIR="${CMAKE_BINARY_DIR}/e2e-licences"
+      TULLY_TEST_LICENCE_SERVER="http://127.0.0.1:${TULLY_E2E_PORT}")
+  target_link_libraries(LicenceE2E PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
 endif()
