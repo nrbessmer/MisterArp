@@ -70,5 +70,9 @@ tr = "".join("<tr><td><b>%s</b></td><td>%s</td><td>%s</td></tr>" % (esc(n), esc(
 s = s.replace("</table>", tr + "</table>", 1) if "<h2>5. Controls" in s else s
 # the step rows: describe them
 s = s.replace("<h3>The tabs</h3>", "<h3>The step rows</h3><p class='small'>STEP on/off - VELOCITY (gold bars, 90% and up, are accents: the chunk styles give them the bass) - GATE (note length per step, 1/4x to 4x the GATE knob) - VOICE (what the step plays: - follows the chunk style, ARP, CHD chord, BAS bass, TOP, PWR power chord, OCT octave pair, OPN open chord) - RATCHET (1-4 repeats) - ROLL (their shape: even, rising, falling echo, speeding up) - CHANCE - NOTE (transpose) - TIE. Click the GATE, VOICE, RATCHET and ROLL cells to step through their values (right-click goes back, double-click resets).</p><h3>The tabs</h3>", 1)
+# the other tab pictures: new UI (tab order in the manual after CHUNK: MORPH, OSC, FILTER, MOD, FX)
+imgs = [m for m in re.finditer(r'<img src="data:image/[a-z]+;base64,[^"]+"', s)]
+for m, name in reversed(list(zip(imgs[3:8], ["ui_morph.png", "ui_osc.png", "ui_filter.png", "ui_mod.png", "ui_fx.png"]))):
+    s = s[:m.start()] + '<img src="%s"' % shot(name) + s[m.end():]
 open(path, "w").write(s)
 print("manual updated:", total, "presets")
