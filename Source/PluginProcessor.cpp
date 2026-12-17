@@ -7,22 +7,26 @@
 #include "PluginProcessor.h"
 #include "TullyLicence.h"
 #include "PluginEditor.h"
+#include "PresetLevels.h"
 
 namespace
 {
-    // step <-> 32-bit word: on 1 | tie 1 | ratchet-1 2 | trans+12 5 | vel 7 | prob 7
+    // step <-> 32-bit word: on 1 | tie 1 | ratchet-1 2 | trans+12 5 | vel 7 | prob 7 | gate 3 | role 3 | roll 2
+    // (the last three are new in 2.0: songs saved before have zeros there = the old behaviour)
     uint32_t pack (const marp::Step& s)
     {
         const uint32_t v = (uint32_t) juce::jlimit (0, 127, juce::roundToInt (s.vel * 127.0f));
         const uint32_t p = (uint32_t) juce::jlimit (0, 127, juce::roundToInt (s.prob * 127.0f));
         return (s.on ? 1u : 0u) | (s.tie ? 2u : 0u) | ((uint32_t) (juce::jlimit (1, 4, s.ratchet) - 1) << 2)
-             | ((uint32_t) (juce::jlimit (-12, 12, s.trans) + 12) << 4) | (v << 9) | (p << 16);
+             | ((uint32_t) (juce::jlimit (-12, 12, s.trans) + 12) << 4) | (v << 9) | (p << 16)
+             | ((uint32_t) juce::jlimit (0, 7, s.gate) << 23) | ((uint32_t) juce::jlimit (0, 7, s.role) << 26) | ((uint32_t) juce::jlimit (0, 3, s.roll) << 29);
     }
     marp::Step unpack (uint32_t w)
     {
         marp::Step s;
         s.on = (w & 1u) != 0; s.tie = (w & 2u) != 0; s.ratchet = (int) ((w >> 2) & 3u) + 1;
         s.trans = (int) ((w >> 4) & 31u) - 12; s.vel = (float) ((w >> 9) & 127u) / 127.0f; s.prob = (float) ((w >> 16) & 127u) / 127.0f;
+        s.gate = (int) ((w >> 23) & 7u); s.role = (int) ((w >> 26) & 7u); s.roll = (int) ((w >> 29) & 3u);
         return s;
     }
 }
@@ -57,6 +61,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout MisterArpProcessor::createLa
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "morph_env", 2 }, "Morph Envelope", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, bip));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "morph_drive", 2 }, "Morph Drive", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "morph_fx", 2 }, "Morph Space", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    // 2.0 CHUNK: every one of these is neutral at its default, so presets and songs from before play as they did
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "arp_chunk", 3 }, "Chunk Style", marp::chunkNames(), 0));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "arp_strum", 3 }, "Chunk Strum", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "arp_accent", 3 }, "Chunk Accent", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "arp_human", 3 }, "Chunk Human", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "arp_stutter", 3 }, "Chunk Stutter", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "arp_jump", 3 }, "Chunk Octave Jump", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterInt> (ParameterID { "arp_euclid", 3 }, "Euclid Hits", 0, 16, 0, AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return v == 0 ? String ("Off") : String (v); })));
+    l.add (std::make_unique<AudioParameterInt> (ParameterID { "arp_rotate", 3 }, "Euclid Rotate", 0, 15, 0));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "pump_depth", 3 }, "Pump Depth", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "pump_rate", 3 }, "Pump Rate", StringArray { "1/4", "1/8", "1/16" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "pump_curve", 3 }, "Pump Curve", StringArray { "Snap", "Pump", "Breathe" }, 1));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "vowel_mix", 3 }, "Vowel Mix", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "vowel_pos", 3 }, "Vowel", NormalisableRange<float> (0.0f, 1.0f), 0.0f,
+                                                  AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { static const char* n[] = { "A", "E", "I", "O", "U" }; return String (n[juce::jlimit (0, 4, roundToInt (v * 4.0f))]) + "  " + String (roundToInt (v * 100.0f)) + "%"; })));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "vowel_scan", 3 }, "Vowel Scan", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    // PRO MASTER: warmth in the lows, glue and a level-matched preset (on in a new instance; songs saved before 2.0 load with it off)
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "pro_master", 3 }, "Pro Master", true));
     return l;
 }
 
@@ -75,6 +97,12 @@ MisterArpProcessor::MisterArpProcessor()
     pOct = apvts.getRawParameterValue ("arp_oct"); pGate = apvts.getRawParameterValue ("arp_gate"); pSwing = apvts.getRawParameterValue ("arp_swing");
     pSteps = apvts.getRawParameterValue ("arp_steps"); pLatch = apvts.getRawParameterValue ("arp_latch"); pKey = apvts.getRawParameterValue ("arp_key");
     pScale = apvts.getRawParameterValue ("arp_scale"); pVelKeys = apvts.getRawParameterValue ("arp_velkeys"); pBpm = apvts.getRawParameterValue ("arp_bpm");
+    pChunk = apvts.getRawParameterValue ("arp_chunk"); pStrum = apvts.getRawParameterValue ("arp_strum"); pAccent = apvts.getRawParameterValue ("arp_accent");
+    pHuman = apvts.getRawParameterValue ("arp_human"); pStutter = apvts.getRawParameterValue ("arp_stutter"); pJump = apvts.getRawParameterValue ("arp_jump");
+    pEuclid = apvts.getRawParameterValue ("arp_euclid"); pRotate = apvts.getRawParameterValue ("arp_rotate");
+    pPumpDepth = apvts.getRawParameterValue ("pump_depth"); pPumpRate = apvts.getRawParameterValue ("pump_rate"); pPumpCurve = apvts.getRawParameterValue ("pump_curve");
+    pVowelMix = apvts.getRawParameterValue ("vowel_mix"); pVowelPos = apvts.getRawParameterValue ("vowel_pos"); pVowelScan = apvts.getRawParameterValue ("vowel_scan");
+    pPro = apvts.getRawParameterValue ("pro_master");
     for (auto& s : steps) s.store (pack (marp::Step {}));
     loadPreset (0);
 }
@@ -103,6 +131,8 @@ marp::Settings MisterArpProcessor::currentSettings() const
     s.mode = (int) pMode->load(); s.stepBeats = marp::rateBeats ((int) pRate->load()); s.octaves = (int) pOct->load();
     s.gate = pGate->load(); s.swing = pSwing->load(); s.numSteps = (int) pSteps->load();
     s.key = (int) pKey->load(); s.scale = (int) pScale->load(); s.velFromKeys = pVelKeys->load();
+    s.chunk = (int) pChunk->load(); s.strum = pStrum->load(); s.accent = pAccent->load(); s.human = pHuman->load();
+    s.stutter = pStutter->load(); s.jump = pJump->load(); s.euclid = (int) pEuclid->load(); s.rotate = (int) pRotate->load();
     for (int i = 0; i < marp::kMaxSteps; ++i) s.steps[(size_t) i] = getStep (i);
     return s;
 }
@@ -162,6 +192,21 @@ void MisterArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     tsyn::Params p; tsyn::FxParams f;
     const double lfoBeats = reader.read (p, f, bpm);
     applyMorph (p, f, playing, ppq, bpm, n);
+
+    // song position for the tempo-locked extras (PUMP, VOWEL scan): the DAW's, or our own clock when it is stopped
+    const double beatsPerSample = juce::jlimit (30.0, 300.0, bpm) / 60.0 / getSampleRate();
+    double beat0;
+    if (playing) { beat0 = ppq; pumpFreeBeat = ppq; }
+    else beat0 = pumpFreeBeat;
+    pumpFreeBeat = beat0 + n * beatsPerSample;
+
+    const bool pro = pPro->load() > 0.5f;
+    f.pro = pro;
+    f.vowelMix = pVowelMix->load();
+    f.vowelPos = pVowelPos->load();
+    if (f.vowelMix > 0.0f && pVowelScan->load() > 0.0f)   // the vowel travels A-E-I-O-U-... over two bars
+        f.vowelPos = juce::jlimit (0.0f, 1.0f, f.vowelPos + pVowelScan->load() * (float) (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * beat0 / 8.0)));
+    if (pro && currentPreset >= 0) p.volume *= juce::Decibels::decibelsToGain (MALevels::trimDb (currentPreset));   // every preset lands at the same loudness
     engine.setParams (p, f);
     engine.setLfoSync (lfoBeats > 0.0 && playing, ppq, lfoBeats);
 
@@ -201,6 +246,24 @@ void MisterArpProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         engine.handleMidi (meta.getMessage());
     }
     if (pos < n) engine.render (L + pos, R + pos, n - pos);
+    // PUMP: a tempo-locked dip after every beat, like a sidechained compressor
+    if (pPumpDepth->load() > 0.001f)
+    {
+        static const double rates[] = { 1.0, 0.5, 0.25 };
+        static const float powers[] = { 4.0f, 2.2f, 1.0f };
+        const double period = rates[juce::jlimit (0, 2, (int) pPumpRate->load())];
+        const float depth = pPumpDepth->load(), pw = powers[juce::jlimit (0, 2, (int) pPumpCurve->load())];
+        const float att = 1.0f - std::exp (-1.0f / (0.0015f * (float) getSampleRate()));
+        for (int i = 0; i < n; ++i)
+        {
+            const double b = (beat0 + i * beatsPerSample) / period;
+            const float ph = (float) (b - std::floor (b));
+            const float target = 1.0f - depth * std::pow (1.0f - ph, pw);
+            pumpGain += (target > pumpGain ? 1.0f : att) * (target - pumpGain);   // dips within 1.5 ms, recovers on the curve
+            L[i] *= pumpGain; R[i] *= pumpGain;
+        }
+    }
+    else pumpGain = 1.0f;
     if (nch == 1) for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + R[i]);
     for (int c = 2; c < nch; ++c) buffer.clear (c, 0, n);
     scope.push (L, nch > 1 ? R : L, n);
@@ -239,6 +302,9 @@ void MisterArpProcessor::setPatternFromCode (const juce::String& code)
             else if (m == '-') s.trans = juce::jlimit (-12, 12, -t.substring (k + 1).getIntValue());
             else if (m == '_') s.tie = true;
             else if (m == 'v') s.vel = juce::jlimit (0.05f, 1.0f, (float) t.substring (k + 1).getIntValue() / 100.0f);
+            else if (m == 'g') s.gate = juce::jlimit (0, 7, t.substring (k + 1).getIntValue());     // gate multiplier code
+            else if (m == 'R') s.role = juce::jlimit (0, 7, t.substring (k + 1).getIntValue());     // voicing: 1 arp 2 chord 3 bass 4 top 5 power 6 octave 7 open
+            else if (m == 's') s.roll = juce::jlimit (0, 3, t.substring (k + 1).getIntValue());     // ratchet shape: 1 up 2 down 3 accelerate
         }
         setStep (i, s);
     }
@@ -256,6 +322,9 @@ juce::String MisterArpProcessor::patternToCode() const
         if (s.ratchet > 1) t << "r" << s.ratchet;
         if (s.prob < 0.99f) t << "p" << juce::roundToInt (s.prob * 100.0f);
         if (s.trans > 0) t << "+" << s.trans; else if (s.trans < 0) t << s.trans;
+        if (s.gate > 0) t << "g" << s.gate;
+        if (s.role > 0) t << "R" << s.role;
+        if (s.roll > 0) t << "s" << s.roll;
         out.add (t);
     }
     return out.joinIntoString (",");
@@ -264,7 +333,7 @@ juce::String MisterArpProcessor::patternToCode() const
 void MisterArpProcessor::loadPreset (int index)
 {
     if (! juce::isPositiveAndBelow (index, (int) marp::presets().size())) return;
-    auto extra = tsyn::applyPreset (apvts, marp::presets()[(size_t) index], { "arp_bpm", "arp_bars", "arp_on", "arp_latch" });
+    auto extra = tsyn::applyPreset (apvts, marp::presets()[(size_t) index], { "arp_bpm", "arp_bars", "arp_on", "arp_latch", "pro_master" });
     setPatternFromCode (extra.containsKey ("steps") ? extra["steps"] : juce::String());
     currentPreset = index;
 }
@@ -288,6 +357,12 @@ void MisterArpProcessor::setStateInformation (const void* data, int size)
             auto words = juce::StringArray::fromTokens (st.getProperty ("steps").toString(), " ", "");
             for (int i = 0; i < marp::kMaxSteps && i < words.size(); ++i) steps[(size_t) i].store ((uint32_t) words[i].getLargeIntValue());
             apvts.replaceState (st);
+            // anything this song never saved (saved before 2.0) goes back to neutral, and PRO MASTER to off: old songs sound as they did
+            juce::StringArray saved;
+            for (auto* c : xml->getChildIterator()) saved.add (c->getStringAttribute ("id"));
+            for (auto* prm : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm); rp != nullptr && ! saved.contains (rp->getParameterID()))
+                    rp->setValueNotifyingHost (rp->getParameterID() == "pro_master" ? 0.0f : rp->getDefaultValue());
         }
 }
 

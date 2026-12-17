@@ -12,15 +12,21 @@ using namespace marpui;
 namespace Col = tui::Col;
 
 //============================================================================== StepGrid
+namespace
+{
+    // fixed heights of the rows (the velocity row takes whatever is left)
+    constexpr int kRowH[marpui::StepGrid::kRows] = { 26, 0, 20, 20, 22, 20, 30, 22, 18 };
+    const char* kRoleShort[8] = { "-", "ARP", "CHD", "BAS", "TOP", "PWR", "OCT", "OPN" };
+}
+
 juce::Rectangle<int> StepGrid::cell (int col, int row) const
 {
     const int w = (getWidth() - kLabelW) / marp::kMaxSteps;
-    const int heights[kRows] = { 26, 0, 22, 34, 24, 20 };
-    int fixed = 0; for (int h : heights) fixed += h;
-    const int velH = getHeight() - fixed - 5 * 4;
+    int fixed = 0; for (int h : kRowH) fixed += h;
+    const int velH = juce::jmax (30, getHeight() - fixed - (kRows - 1) * 4);
     int y = 0;
-    for (int r = 0; r < row; ++r) y += (r == RVel ? velH : heights[r]) + 4;
-    const int h = row == RVel ? velH : heights[row];
+    for (int r = 0; r < row; ++r) y += (r == RVel ? velH : kRowH[r]) + 4;
+    const int h = row == RVel ? velH : kRowH[row];
     return { kLabelW + col * w + 2, y, w - 4, h };
 }
 
@@ -39,7 +45,7 @@ int StepGrid::rowAt (int y) const
 void StepGrid::paint (juce::Graphics& g)
 {
     const int used = (int) proc.apvts.getRawParameterValue ("arp_steps")->load();
-    const char* labels[kRows] = { "STEP", "VELOCITY", "RATCHET", "CHANCE", "NOTE", "TIE" };
+    const char* labels[kRows] = { "STEP", "VELOCITY", "GATE", "VOICE", "RATCHET", "ROLL", "CHANCE", "NOTE", "TIE" };
     g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
     for (int r = 0; r < kRows; ++r)
     {
@@ -63,23 +69,53 @@ void StepGrid::paint (juce::Graphics& g)
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
         g.drawText (juce::String (i + 1), c, juce::Justification::centred);
 
-        // velocity bar
+        // velocity bar (accents, 90% and up, are drawn brighter: they are the BASS hits of the chunk styles)
         c = cell (i, RVel).toFloat();
         g.setColour (Col::panelHi.withAlpha (alpha)); g.fillRoundedRectangle (c, 3.0f);
         if (s.on && ! s.tie)
         {
             auto bar = c.withTrimmedTop (c.getHeight() * (1.0f - s.vel));
-            g.setGradientFill (juce::ColourGradient (Col::pink.withAlpha (alpha), 0, bar.getY(), Col::pink.withAlpha (0.35f * alpha), 0, c.getBottom(), false));
+            const auto col = s.vel >= 0.9f ? Col::amber : Col::pink;
+            g.setGradientFill (juce::ColourGradient (col.withAlpha (alpha), 0, bar.getY(), col.withAlpha (0.35f * alpha), 0, c.getBottom(), false));
             g.fillRoundedRectangle (bar, 3.0f);
         }
         if (hot) { g.setColour (Col::cyan.withAlpha (0.25f)); g.fillRoundedRectangle (c, 3.0f); }
+
+        // gate multiplier
+        c = cell (i, RGate).toFloat();
+        g.setColour ((s.gate > 0 ? Col::amber.withAlpha (0.22f) : Col::panelHi).withAlpha (alpha)); g.fillRoundedRectangle (c, 3.0f);
+        g.setColour ((s.gate > 0 ? Col::amber : Col::dim.withAlpha (0.55f)).withAlpha (alpha)); g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        g.drawText (marp::gateName (s.gate), c, juce::Justification::centred);
+
+        // voicing
+        c = cell (i, RRole).toFloat();
+        g.setColour ((s.role > 0 ? Col::cyan.withAlpha (0.22f) : Col::panelHi).withAlpha (alpha)); g.fillRoundedRectangle (c, 3.0f);
+        g.setColour ((s.role > 0 ? Col::cyan : Col::dim.withAlpha (0.55f)).withAlpha (alpha)); g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        g.drawText (kRoleShort[juce::jlimit (0, 7, s.role)], c, juce::Justification::centred);
 
         // ratchet
         c = cell (i, RRatchet).toFloat();
         g.setColour (Col::panelHi.withAlpha (alpha)); g.fillRoundedRectangle (c, 3.0f);
         g.setColour ((s.ratchet > 1 ? Col::cyan : Col::dim).withAlpha (alpha));
         const float dw = (c.getWidth() - 6) / 4.0f;
-        for (int k = 0; k < s.ratchet; ++k) g.fillRoundedRectangle (c.getX() + 3 + k * dw + 1, c.getY() + 6, dw - 2, c.getHeight() - 12, 1.5f);
+        for (int k = 0; k < s.ratchet; ++k) g.fillRoundedRectangle (c.getX() + 3 + k * dw + 1, c.getY() + 5, dw - 2, c.getHeight() - 10, 1.5f);
+
+        // roll (the shape of the ratchet)
+        c = cell (i, RRoll).toFloat();
+        g.setColour (Col::panelHi.withAlpha (alpha)); g.fillRoundedRectangle (c, 3.0f);
+        {
+            g.setColour ((s.roll > 0 ? Col::violet : Col::dim.withAlpha (0.5f)).withAlpha (alpha));
+            const float bw = (c.getWidth() - 10.0f) / 4.0f, base = c.getBottom() - 4.0f, hh = c.getHeight() - 8.0f;
+            float x = c.getX() + 5.0f;
+            for (int k = 0; k < 4; ++k)
+            {
+                const float t = (float) k / 3.0f;
+                const float amp = s.roll == marp::RollUp ? 0.3f + 0.7f * t : s.roll == marp::RollDown ? 1.0f - 0.7f * t : s.roll == marp::RollAccel ? 0.6f + 0.4f * t : 0.55f;
+                const float w2 = s.roll == marp::RollAccel ? bw * (1.0f - 0.55f * t) : bw;
+                g.fillRoundedRectangle (x + 0.5f, base - hh * amp, juce::jmax (1.5f, w2 - 1.5f), hh * amp, 1.0f);
+                x += s.roll == marp::RollAccel ? bw * (1.0f - 0.5f * t) : bw;
+            }
+        }
 
         // probability
         c = cell (i, RProb).toFloat();
@@ -98,7 +134,7 @@ void StepGrid::paint (juce::Graphics& g)
         // tie
         c = cell (i, RTie).toFloat();
         g.setColour ((s.tie ? Col::amber : Col::panelHi).withAlpha (alpha)); g.fillRoundedRectangle (c, 3.0f);
-        if (s.tie) { g.setColour (Col::bg); g.drawText ("TIE", c, juce::Justification::centred); }
+        if (s.tie) { g.setColour (Col::bg); g.setFont (juce::FontOptions (10.0f, juce::Font::bold)); g.drawText ("TIE", c, juce::Justification::centred); }
     }
 }
 
@@ -107,11 +143,15 @@ void StepGrid::apply (int col, int row, const juce::MouseEvent& e, bool first)
     auto s = proc.getStep (col);
     auto c = cell (col, row);
     const float frac = juce::jlimit (0.0f, 1.0f, 1.0f - (float) (e.y - c.getY()) / (float) juce::jmax (1, c.getHeight()));
+    const int dir = e.mods.isRightButtonDown() ? -1 : 1;
     switch (row)
     {
         case RStep:   if (first) paintOn = ! s.on; s.on = paintOn; if (s.on) s.tie = false; break;
         case RVel:    s.vel = juce::jmax (0.05f, frac); if (! s.on) { s.on = true; s.tie = false; } break;
+        case RGate:   if (first) s.gate = (s.gate + dir + 8) % 8; break;
+        case RRole:   if (first) s.role = (s.role + dir + 8) % 8; break;
         case RRatchet: if (first) s.ratchet = e.mods.isRightButtonDown() ? (s.ratchet + 2) % 4 + 1 : s.ratchet % 4 + 1; break;
+        case RRoll:   if (first) s.roll = (s.roll + dir + 4) % 4; break;
         case RProb:   s.prob = std::round (frac * 20.0f) / 20.0f; break;
         case RNote:
             if (first) { dragStartTrans = s.trans; dragStartY = e.y; }
@@ -133,7 +173,7 @@ void StepGrid::mouseDown (const juce::MouseEvent& e)
 
 void StepGrid::mouseDrag (const juce::MouseEvent& e)
 {
-    if (dragRow < 0 || dragRow == RRatchet) return;
+    if (dragRow < 0 || dragRow == RRatchet || dragRow == RGate || dragRow == RRole || dragRow == RRoll) return;
     if (dragRow == RNote) { apply (colAt (e.getMouseDownX()), dragRow, e, false); return; }
     auto row = dragRow;
     apply (colAt (e.x), row, e.withNewPosition (juce::Point<int> (e.x, juce::jlimit (cell (0, row).getY(), cell (0, row).getBottom(), e.y))), false);
@@ -144,7 +184,8 @@ void StepGrid::mouseDoubleClick (const juce::MouseEvent& e)
     const int row = rowAt (e.y); if (row < 0 || e.x < kLabelW) return;
     const int col = colAt (e.x);
     auto s = proc.getStep (col);
-    if (row == RNote) s.trans = 0; else if (row == RProb) s.prob = 1.0f; else if (row == RVel) s.vel = 0.75f; else return;
+    if (row == RNote) s.trans = 0; else if (row == RProb) s.prob = 1.0f; else if (row == RVel) s.vel = 0.75f;
+    else if (row == RGate) s.gate = 0; else if (row == RRole) s.role = 0; else if (row == RRoll) s.roll = 0; else return;
     proc.setStep (col, s); repaint();
 }
 
@@ -163,13 +204,82 @@ juce::String StepGrid::getTooltip()
     switch (rowAt (m.y))
     {
         case RStep:    return "Click to switch steps on/off (drag across to paint). The cyan outline shows the step playing.";
-        case RVel:     return "Velocity: drag up/down (drag across steps to draw a curve). Double-click resets.";
+        case RVel:     return "Velocity: drag up/down (drag across steps to draw a curve). Double-click resets. 90% and up (gold) counts as an ACCENT: in the CHUNK styles an accent plays the bass.";
+        case RGate:    return "Note length for this step, as a multiple of the GATE knob: 1/4 = a tick, 2x-4x = long. Click for the next value, right-click goes back, double-click resets.";
+        case RRole:    return "What this step plays: - follows the CHUNK style, ARP = the arp note, CHD = the whole chord, BAS = the lowest note an octave down, TOP = the top note, PWR = power chord, OCT = note + octave below, OPN = open-voiced chord.";
+        case RRoll:    return "Shape of the ratchet: even, rising (crescendo), falling (echo) or speeding up (bouncing ball). Needs a RATCHET above 1.";
         case RRatchet: return "Ratchet: click to repeat the note 1-4 times inside the step (right-click goes back).";
         case RProb:    return "Chance the step plays (drag). Lower values make the pattern vary every time. Double-click = 100%.";
         case RNote:    return "Transpose this step: drag up/down or scroll (-12..+12 semitones; with a SCALE it snaps to the scale). Double-click = 0.";
         case RTie:     return "Tie: hold the previous note through this step instead of playing a new one.";
         default:       return {};
     }
+}
+
+//============================================================================== PresetHeader
+PresetHeader::PresetHeader()
+{
+    nameButton.setClickingTogglesState (false);
+    nameButton.setColour (juce::TextButton::buttonColourId, Col::panelHi);
+    nameButton.setColour (juce::TextButton::textColourOffId, Col::text);
+    nameButton.setTooltip ("Click to browse the presets by genre, with search and favourites.");
+    nameButton.onClick = [this] { if (openBrowser) openBrowser(); };
+    browse.setTooltip ("Browse the presets by genre, with search and favourites.");
+    browse.setColour (juce::TextButton::buttonColourId, Col::panelHi);
+    browse.onClick = [this] { if (openBrowser) openBrowser(); };
+    prev.setTooltip ("Previous preset (in the list the chooser is showing)"); next.setTooltip ("Next preset (in the list the chooser is showing)");
+    prev.onClick = [this] { step (-1); }; next.onClick = [this] { step (1); };
+    star.setTooltip ("Mark this preset as a favourite. Favourites have their own list in the chooser.");
+    star.onClick = [this]
+    {
+        const int c = getCurrent ? getCurrent() : -1;
+        if (c >= 0) { MACatalog::Favourites::toggle (MACatalog::entryFor (c).name); shown = -2; sync(); }
+    };
+    tip.setFont (juce::FontOptions (11.5f)); tip.setColour (juce::Label::textColourId, Col::dim);
+    tip.setMinimumHorizontalScale (0.9f);
+    for (auto* c : std::initializer_list<juce::Component*> { &prev, &nameButton, &next, &star, &browse, &tip }) addAndMakeVisible (c);
+}
+
+void PresetHeader::sync()
+{
+    if (! getCurrent) return;
+    const int c = getCurrent();
+    const bool fav = MACatalog::Favourites::isFavourite (MACatalog::entryFor (c).name);
+    if (c == shown && fav == shownFav) return;
+    shown = c; shownFav = fav;
+    const auto& e = MACatalog::entryFor (c);
+    nameButton.setButtonText (e.name);
+    tip.setText (e.category + "  -  " + e.description, juce::dontSendNotification);
+    star.setToggleState (fav, juce::dontSendNotification); star.repaint();
+}
+
+void PresetHeader::resized()
+{
+    auto b = getLocalBounds();
+    auto row = b.removeFromTop (26);
+    prev.setBounds (row.removeFromLeft (28)); row.removeFromLeft (4);
+    browse.setBounds (row.removeFromRight (72)); row.removeFromRight (4);
+    star.setBounds (row.removeFromRight (28)); row.removeFromRight (4);
+    next.setBounds (row.removeFromRight (28)); row.removeFromRight (4);
+    nameButton.setBounds (row);
+    tip.setBounds (b.withTrimmedTop (2));
+}
+
+void PresetHeader::paint (juce::Graphics&) {}
+
+void PresetHeader::step (int d)
+{
+    const auto list = MACatalog::filter (MACatalog::lastScope());
+    const int cur = getCurrent ? getCurrent() : 0;
+    if (list.empty() || ! load) return;
+    int at = -1;
+    for (size_t i = 0; i < list.size(); ++i) if (list[i] == cur) { at = (int) i; break; }
+    int n = (int) list.size();
+    int target;
+    if (at < 0) target = d > 0 ? list.front() : list.back();   // the loaded preset is not in the list: start at its end
+    else target = list[(size_t) ((at + d + n) % n)];
+    load (target);
+    sync();
 }
 
 //============================================================================== DragMidi
@@ -216,16 +326,20 @@ void DragMidi::mouseUp (const juce::MouseEvent&)
 //============================================================================== Editor
 MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
-      presetBar (marp::presets()), scope (p.scope, Col::cyan),
+      scope (p.scope, Col::cyan),
       arpOn (p.apvts, "arp_on", "ARP ON", Col::cyan, "Arpeggiator on/off. Off = Mister Arp plays like a normal synth."),
       latch (p.apvts, "arp_latch", "LATCH", Col::amber, "Latch: the arp keeps playing after you let go. Play a new chord to replace it."),
-      mode (p.apvts, "arp_mode", "Order of the notes: Up, Down, Up/Down, As Played, Random, Chord (all at once), Converge/Diverge, Pinky (alternates with the top note), Thumb (with the bottom note)."),
+      proMaster (p.apvts, "pro_master", "PRO MASTER", Col::green, "PRO MASTER: warmth in the lows, glue and the bass kept in the centre, and every preset at the same loudness. On in a new instance; songs saved before 2.0 open with it off, so they sound as they did."),
+      mode (p.apvts, "arp_mode", "Order of the notes: Up, Down, Up/Down, As Played, Random, Chord (all at once), Converge/Diverge, Pinky, Thumb, and the new Stairs (2 forward 1 back), Hop (every other note), Weave (low and high in turns), Roll (overlapping runs of three), Cascade (falling runs)."),
       rate (p.apvts, "arp_rate", "Step length: 1/16 = sixteenth notes, T = triplets, D = dotted."),
       key (p.apvts, "arp_key", "Key for the SCALE quantiser."),
       scale (p.apvts, "arp_scale", "Snaps every note (including per-step transposes) to a scale. Off = no snapping."),
       bars (p.apvts, "arp_bars", "How many bars DRAG MIDI exports."),
       morphBars (p.apvts, "morph_bars", "MORPH: how long one morph takes, locked to the song. Off = the sound stays as set."),
       morphCurve (p.apvts, "morph_curve", "Sweep: there and back. Ramp: builds, then snaps back. Steps: four states per cycle. Random: a new state every bar."),
+      chunkStyle (p.apvts, "arp_chunk", "CHUNK style: how the steps are voiced. Chord Hits = the whole chord every step. Bass + Chords / Bass + Arp = accent steps (gold velocity bars, 90% and up) play the bass, the others the chord or the arp. Power Hits, Octave Bounce, Offbeat Skank, Open Hits. A step's VOICE row overrides it."),
+      pumpRate (p.apvts, "pump_rate", "How often the PUMP ducks the sound: every beat (1/4), 8th or 16th."),
+      pumpCurve (p.apvts, "pump_curve", "How fast the sound comes back after each duck: Snap (quick), Pump, Breathe (slow, big)."),
       grid (p), dragMidi (p), panel (p.apvts, false),
       keyboard (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
 {
@@ -235,12 +349,18 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
 
     presetBar.getCurrent = [this] { return proc.getCurrentPreset(); };
     presetBar.load = [this] (int i) { proc.loadPreset (i); grid.repaint(); };
+    presetBar.openBrowser = [this] { openBrowser (true); };
     presetBar.sync();
+
+    browser.currentPreset = [this] { return proc.getCurrentPreset(); };
+    browser.onPick = [this] (int i) { proc.loadPreset (i); grid.repaint(); presetBar.sync(); };
+    browser.onClose = [this] { openBrowser (false); };
+    browser.onScopeChanged = [this] { presetBar.sync(); };
 
     auto k = [this] (const char* id, const char* cap, juce::Colour c, const char* tip)
     { knobs.push_back (std::make_unique<tui::Knob> (proc.apvts, id, cap, c, tip)); addAndMakeVisible (*knobs.back()); return knobs.back().get(); };
     oct = k ("arp_oct", "OCTAVES", Col::cyan, "How many octaves the arp climbs (1-4).");
-    gate = k ("arp_gate", "GATE", Col::cyan, "Note length as a share of a step. Over 100% overlaps notes (slides in Legato mode).");
+    gate = k ("arp_gate", "GATE", Col::cyan, "Note length as a share of a step. Over 100% overlaps notes (slides in Legato mode). Short = chunky.");
     swing = k ("arp_swing", "SWING", Col::cyan, "Pushes every second step later for a shuffle groove.");
     numSteps = k ("arp_steps", "STEPS", Col::cyan, "Pattern length (1-16). Odd lengths drift against the bar (polymeter).");
     velKeys = k ("arp_velkeys", "KEY VEL", Col::amber, "0% = step velocities only. 100% = how hard you play scales them too.");
@@ -259,11 +379,23 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
     morphKnobs.push_back (k ("morph_env", "ENV", Col::amber, "How far MORPH moves the filter envelope: pluckier or smoother notes."));
     morphKnobs.push_back (k ("morph_drive", "DRIVE", Col::amber, "Drive added at the top of the morph."));
     morphKnobs.push_back (k ("morph_fx", "SPACE", Col::amber, "Delay and reverb added at the top of the morph."));
+    chunkKnobs.push_back (k ("arp_strum", "STRUM", Col::cyan, "Spreads each chord hit from the lowest note to the highest over up to half a step: a guitar-style strum."));
+    chunkKnobs.push_back (k ("arp_accent", "ACCENT", Col::cyan, "Widens the gap between loud and soft steps: more bite on the accents, ghost notes stay ghostly."));
+    chunkKnobs.push_back (k ("arp_human", "HUMAN", Col::cyan, "A little laid-back timing and velocity wobble, so it feels played, not programmed."));
+    chunkKnobs.push_back (k ("arp_stutter", "STUTTER", Col::pink, "Chance that a step turns into a 2-4 note echo-stutter. Random every time."));
+    chunkKnobs.push_back (k ("arp_jump", "OCT JUMP", Col::pink, "Chance that a note jumps an octave up or down: bubbling, restless lines."));
+    chunkKnobs.push_back (k ("arp_euclid", "EUCLID", Col::pink, "Spreads this many hits evenly over the pattern (thins out the steps). Off = the pattern as drawn."));
+    chunkKnobs.push_back (k ("arp_rotate", "ROTATE", Col::pink, "Turns the EUCLID rhythm: the same hits, starting from another step."));
+    pumpKnobs.push_back (k ("pump_depth", "PUMP", Col::amber, "A tempo-locked dip after every beat, like sidechain compression: the sound breathes with the kick."));
+    pumpKnobs.push_back (k ("vowel_mix", "VOWEL", Col::violet, "Formant filter that makes the sound talk (A E I O U). 0 = off."));
+    pumpKnobs.push_back (k ("vowel_pos", "A-E-I-O-U", Col::violet, "Which vowel: left A, then E, I, O, right U."));
+    pumpKnobs.push_back (k ("vowel_scan", "SCAN", Col::violet, "Moves the vowel back and forth over two bars of the song."));
     addAndMakeVisible (morphBars); addAndMakeVisible (morphCurve);
 
-    {   // one row of tabs: the arp, the morph, then the synth's pages
-        static const char* names[numPages] = { "ARP", "MORPH", "OSC", "FILTER", "MOD", "FX" };
+    {   // one row of tabs: the arp, the chunk, the morph, then the synth's pages
+        static const char* names[numPages] = { "ARP", "CHUNK", "MORPH", "OSC", "FILTER", "MOD", "FX" };
         static const char* tips[numPages] = { "Arpeggiator: pattern, steps, scale, quick sound and drag-out MIDI.",
+                                              "CHUNK: bass + chord patterns, strum, accents, stutter, euclid, pump and vowel.",
                                               "MORPH: the sound drifts over the bars, locked to the song.",
                                               "Oscillators 1 and 2, sub and noise.",
                                               "Filter, filter envelope and volume envelope.",
@@ -273,7 +405,7 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
         {
             auto* t = pageTabs.add (new juce::TextButton (names[i]));
             t->setClickingTogglesState (false);
-            t->setColour (juce::TextButton::buttonOnColourId, Col::pink);
+            t->setColour (juce::TextButton::buttonOnColourId, i == 1 ? Col::amber : Col::pink);
             t->setTooltip (tips[i]);
             t->onClick = [this, i] { showPage (i); };
             addAndMakeVisible (t);
@@ -295,11 +427,12 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
     keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, Col::pink.withAlpha (0.35f));
     keyboard.setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colours::transparentBlack);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &presetBar, &scope, &arpOn, &latch, &mode, &rate, &key, &scale,
-                                                                          &bars, &grid, &dragMidi, &status, &tempoLabel, &panel, &keyboard })
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &presetBar, &scope, &arpOn, &latch, &proMaster, &mode, &rate, &key, &scale,
+                                                                          &bars, &chunkStyle, &pumpRate, &pumpCurve, &grid, &dragMidi, &status, &tempoLabel, &panel, &keyboard })
         addAndMakeVisible (c);
+    addChildComponent (browser);
 
-    setSize (1100, 760);
+    setSize (1160, 800);
     showPage (juce::jlimit (0, numPages - 1, (int) proc.apvts.state.getProperty ("ui_arp_page", 0)));
     startTimerHz (30);
 
@@ -308,42 +441,51 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
 
 MisterArpEditor::~MisterArpEditor() { stopTimer(); setLookAndFeel (nullptr); }
 
+void MisterArpEditor::openBrowser (bool open)
+{
+    if (open) { browser.setBounds (getLocalBounds()); browser.open(); }
+    else { browser.setVisible (false); presetBar.sync(); }
+}
+
 void MisterArpEditor::showPage (int p)
 {
     page = juce::jlimit (0, numPages - 1, p);
     proc.apvts.state.setProperty ("ui_arp_page", page, nullptr);   // the editor opens on the page you left it on
     for (int i = 0; i < pageTabs.size(); ++i) pageTabs[i]->setToggleState (i == page, juce::dontSendNotification);
-    const bool a = page == 0, m = page == 1;
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &mode, &rate, &key, &scale }) c->setVisible (a);
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &morphBars, &morphCurve }) c->setVisible (m);
+    const bool a = page == 0, c = page == 1, m = page == 2;
+    for (juce::Component* w : std::initializer_list<juce::Component*> { &mode, &rate, &key, &scale }) w->setVisible (a);
+    for (juce::Component* w : std::initializer_list<juce::Component*> { &morphBars, &morphCurve }) w->setVisible (m);
+    for (juce::Component* w : std::initializer_list<juce::Component*> { &chunkStyle, &pumpRate, &pumpCurve }) w->setVisible (c);
     for (auto& kn : knobs)
     {
         const bool isMorph = std::find (morphKnobs.begin(), morphKnobs.end(), kn.get()) != morphKnobs.end();
-        kn->setVisible (isMorph ? m : a);
+        const bool isChunk = std::find (chunkKnobs.begin(), chunkKnobs.end(), kn.get()) != chunkKnobs.end()
+                          || std::find (pumpKnobs.begin(), pumpKnobs.end(), kn.get()) != pumpKnobs.end();
+        kn->setVisible (isMorph ? m : isChunk ? c : a);
     }
-    grid.setVisible (a || m); status.setVisible (a || m);
-    panel.setVisible (page >= 2);
-    if (page >= 2) panel.setPage (page - 2);
+    grid.setVisible (a || c || m); status.setVisible (a || c || m);
+    panel.setVisible (page >= 3);
+    if (page >= 3) panel.setPage (page - 3);
     resized();
     repaint();
 }
 
 void MisterArpEditor::timerCallback()
 {
-    if (page == 1 && std::abs (proc.morphNow.load() - shownMorph) > 0.005f) { shownMorph = proc.morphNow.load(); repaint (rMorphBar.expanded (4, 20)); }
+    if (page == 2 && std::abs (proc.morphNow.load() - shownMorph) > 0.005f) { shownMorph = proc.morphNow.load(); repaint (rMorphBar.expanded (4, 20)); }
     scope.refresh();
     presetBar.sync();
     const bool on = proc.apvts.getRawParameterValue ("arp_on")->load() > 0.5f;
     grid.setPlayingStep (on ? proc.arp.currentStep.load() : -1);
     const juce::String t = juce::String (juce::roundToInt (proc.tempo.load())) + " BPM" + (proc.hostTempo.load() ? "  (from your DAW)" : "  (TEMPO knob)");
     if (tempoLabel.getText() != t) tempoLabel.setText (t, juce::dontSendNotification);
-    if (page <= 1) grid.repaint();
+    if (page <= 2) grid.repaint();
 }
 
 void MisterArpEditor::paint (juce::Graphics& g)
 {
     neon::paintBackdrop (g, getLocalBounds(), Col::cyan, backdrop);
-    tui::paintHeader (g, logo, "MISTER ARP", "advanced arpeggiator synth + drag-out MIDI", Col::cyan, getWidth(), presetBar.getX() - 10);
+    tui::paintHeader (g, logo, "MISTER ARP", "chunky arpeggiator synth + drag-out MIDI", Col::cyan, getWidth(), presetBar.getX() - 10);
     if (page == 0)
     {
         tui::paintSection (g, rPattern, "PATTERN", Col::cyan);
@@ -352,6 +494,17 @@ void MisterArpEditor::paint (juce::Graphics& g)
         tui::paintSection (g, rGrid, "STEPS", Col::pink);
     }
     else if (page == 1)
+    {
+        tui::paintSection (g, rStyle, "CHUNK STYLE", Col::cyan);
+        tui::paintSection (g, rGen, "GENERATE", Col::pink);
+        tui::paintSection (g, rPump, "PUMP + VOWEL", Col::amber);
+        tui::paintSection (g, rGrid, "STEPS", Col::pink);
+        g.setColour (Col::dim); g.setFont (neon::font (10.5f, "Demi Bold"));
+        g.drawText ("RATE", pumpRate.getX(), pumpRate.getY() - 13, pumpRate.getWidth(), 12, juce::Justification::centredLeft);
+        g.drawText ("CURVE", pumpCurve.getX(), pumpCurve.getY() - 13, pumpCurve.getWidth(), 12, juce::Justification::centredLeft);
+        g.drawText ("STYLE", chunkStyle.getX(), chunkStyle.getY() - 13, chunkStyle.getWidth(), 12, juce::Justification::centredLeft);
+    }
+    else if (page == 2)
     {
         tui::paintSection (g, rMorph, "MORPH  -  the sound drifts over the bars", Col::amber);
         tui::paintSection (g, rGrid, "STEPS", Col::pink);
@@ -373,22 +526,24 @@ void MisterArpEditor::paint (juce::Graphics& g)
 
 void MisterArpEditor::resized()
 {
+    browser.setBounds (getLocalBounds());
     auto b = getLocalBounds().reduced (12);
     b.removeFromBottom (12);
     auto header = b.removeFromTop (60);
-    scope.setBounds (header.removeFromRight (190).reduced (0, 4));
+    scope.setBounds (header.removeFromRight (150).reduced (0, 4));
     header.removeFromRight (12);
-    presetBar.setBounds (header.removeFromRight (360).withTrimmedTop (2));
+    presetBar.setBounds (header.removeFromRight (470).withTrimmedTop (2));
     b.removeFromTop (6);
 
     // tab row
     rTop = b.removeFromTop (28);
     {
         auto r = rTop;
-        for (auto* t : pageTabs) { t->setBounds (r.removeFromLeft (juce::jmax (62, t->getBestWidthForHeight (28) + 22))); r.removeFromLeft (4); }
+        for (auto* t : pageTabs) { t->setBounds (r.removeFromLeft (juce::jmax (60, t->getBestWidthForHeight (28) + 20))); r.removeFromLeft (4); }
         r.removeFromLeft (8);
         arpOn.setBounds (r.removeFromLeft (78)); r.removeFromLeft (4);
-        latch.setBounds (r.removeFromLeft (70)); r.removeFromLeft (12);
+        latch.setBounds (r.removeFromLeft (70)); r.removeFromLeft (4);
+        proMaster.setBounds (r.removeFromLeft (104)); r.removeFromLeft (12);
         dragMidi.setBounds (r.removeFromRight (120)); r.removeFromRight (4);
         bars.setBounds (r.removeFromRight (82).reduced (0, 2)); r.removeFromRight (10);
         tempoLabel.setBounds (r.removeFromRight (juce::jmin (190, r.getWidth())));
@@ -403,10 +558,12 @@ void MisterArpEditor::resized()
     // ARP page: pattern, scale + tempo, quick sound, then the steps
     auto top = b.withHeight (128);
     rArpGrid = b.withTrimmedTop (128 + 8);
+    // CHUNK page: style, generate, pump + vowel, then the steps
+    rChunkGrid = b.withTrimmedTop (150 + 8);
     // MORPH page: the morph, then the steps
     rMorph = b.withHeight (150);
     rMorphGrid = b.withTrimmedTop (150 + 8);
-    rGrid = page == 1 ? rMorphGrid : rArpGrid;
+    rGrid = page == 2 ? rMorphGrid : page == 1 ? rChunkGrid : rArpGrid;
     {
         auto a = rMorph.reduced (8, 6); a.removeFromTop (24);
         auto combos = a.removeFromLeft (130).withSizeKeepingCentre (130, 60);
@@ -417,6 +574,27 @@ void MisterArpEditor::resized()
         a.removeFromRight (8);
         const int w = a.getWidth() / (int) morphKnobs.size();
         for (auto* kn : morphKnobs) kn->setBounds (a.removeFromLeft (w).withSizeKeepingCentre (juce::jmin (w - 6, 100), a.getHeight()));
+    }
+    {   // CHUNK page
+        auto strip = b.withHeight (150);
+        rStyle = strip.removeFromLeft (390); strip.removeFromLeft (8);
+        rGen = strip.removeFromLeft (330); strip.removeFromLeft (8);
+        rPump = strip;
+        auto a = rStyle.reduced (8, 4); a.removeFromTop (24);
+        chunkStyle.setBounds (a.removeFromLeft (132).withSizeKeepingCentre (132, 26).translated (0, -10)); a.removeFromLeft (6);
+        const int w = a.getWidth() / 3;
+        for (int i = 0; i < 3; ++i) chunkKnobs[(size_t) i]->setBounds (a.removeFromLeft (w));
+        auto g2 = rGen.reduced (6, 4); g2.removeFromTop (24);
+        const int w2 = g2.getWidth() / 4;
+        for (int i = 3; i < 7; ++i) chunkKnobs[(size_t) i]->setBounds (g2.removeFromLeft (w2));
+        auto pr = rPump.reduced (6, 4); pr.removeFromTop (24);
+        auto left = pr.removeFromLeft (150);
+        pumpKnobs[0]->setBounds (left.removeFromLeft (80));
+        auto cb = left.withSizeKeepingCentre (64, 70);
+        pumpRate.setBounds (cb.removeFromTop (28)); cb.removeFromTop (14); pumpCurve.setBounds (cb.removeFromTop (28));
+        pr.removeFromLeft (4);
+        const int w3 = pr.getWidth() / 3;
+        for (int i = 1; i < 4; ++i) pumpKnobs[(size_t) i]->setBounds (pr.removeFromLeft (w3));
     }
     rPattern = top.removeFromLeft (430); top.removeFromLeft (8);
     rScale = top.removeFromLeft (250); top.removeFromLeft (8);

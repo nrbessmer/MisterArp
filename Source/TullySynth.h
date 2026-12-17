@@ -122,6 +122,9 @@ namespace tsyn
         float glue        = 0.0f;   // 0..1 bus compressor
         float punch       = 0.0f;   // 0..1 transient shaper (attack boost)
         bool  golden      = false;  // sweetening EQ at golden-ratio frequencies
+        float vowelMix    = 0.0f;   // 0..1 two formant peaks that make the sound talk (VOWEL)
+        float vowelPos    = 0.0f;   // 0..1 A - E - I - O - U
+        bool  pro         = false;  // PRO MASTER: warmth in the lows, glue, bass kept in the centre
     };
 
     //==========================================================================
@@ -488,11 +491,17 @@ namespace tsyn
             goldWasOn = false;
             lastLo = lastHi = 1000.0f;
             compEnv = 0.0f; pFast = pSlow = 0.0f;
+            for (auto& v : vf) v.reset();
+            for (auto& v : proW) v = 0.0f;
+            for (auto& v : proM) v = 0.0f;
+            vowelSm = 0.0f;
         }
         void reset() { chorus.reset(); reverb.reset(); std::fill (dl.begin(), dl.end(), 0.0f); std::fill (dr.begin(), dr.end(), 0.0f); if (os != nullptr) os->reset(); }
 
-        void process (float* L, float* R, int n, const FxParams& f)
+        void process (float* L, float* R, int n, const FxParams& fIn)
         {
+            FxParams f = fIn;
+            if (f.pro) f.glue = juce::jmax (f.glue, 0.2f);   // PRO MASTER: always a little glue
             // ---- drive (the bass below ~150 Hz can bypass it: LOW KEEP)
             if (f.driveType != DOff && f.drive > 0.001f)
             {
@@ -545,6 +554,24 @@ namespace tsyn
                 }
                 if (split)
                     for (int i = 0; i < n; ++i) { L[i] += lowL[(size_t) i] * (1.0f + 0.4f * f.drive); R[i] += lowR[(size_t) i] * (1.0f + 0.4f * f.drive); }
+            }
+            // ---- VOWEL: two formant peaks (A E I O U) - a stab that talks
+            if (f.vowelMix > 0.001f)
+            {
+                static const float F1[5] = { 800.0f, 480.0f, 280.0f, 450.0f, 325.0f }, F2[5] = { 1150.0f, 1900.0f, 2250.0f, 800.0f, 700.0f };
+                vowelSm += 0.35f * (juce::jlimit (0.0f, 1.0f, f.vowelPos) - vowelSm);
+                const float fp = vowelSm * 4.0f; const int i0 = juce::jmin (3, (int) fp); const float fr = fp - (float) i0;
+                const float f1 = F1[i0] * std::pow (F1[i0 + 1] / F1[i0], fr), f2 = F2[i0] * std::pow (F2[i0 + 1] / F2[i0], fr);
+                const float g1 = std::tan (juce::MathConstants<float>::pi * juce::jmin (f1, 0.45f * (float) sr) / (float) sr);
+                const float g2 = std::tan (juce::MathConstants<float>::pi * juce::jmin (f2, 0.45f * (float) sr) / (float) sr);
+                const float k = 0.22f, mix = f.vowelMix;
+                for (int i = 0; i < n; ++i)
+                {
+                    const float wl = vf[0].process (L[i], g1, k, BP12) + 0.8f * vf[1].process (L[i], g2, k, BP12);
+                    const float wr = vf[2].process (R[i], g1, k, BP12) + 0.8f * vf[3].process (R[i], g2, k, BP12);
+                    L[i] = L[i] * (1.0f - mix) + wl * mix * 2.6f;
+                    R[i] = R[i] * (1.0f - mix) + wr * mix * 2.6f;
+                }
             }
             // ---- tone: tilt around 900 Hz, +-6 dB
             if (std::abs (f.tone) > 0.001f)
@@ -670,6 +697,22 @@ namespace tsyn
                     const float m = 0.5f * (L[i] + R[i]), s = 0.5f * (L[i] - R[i]) * f.width;
                     L[i] = m + s; R[i] = m - s;
                 }
+            // ---- PRO MASTER: warmth in the lows (a little 2nd/3rd harmonic so the bass is heard on small speakers), and the bass kept in the centre
+            if (f.pro)
+            {
+                const float aw = 1.0f - std::exp (-kTwoPi * 180.0f / (float) sr), am = 1.0f - std::exp (-kTwoPi * 120.0f / (float) sr);
+                for (int i = 0; i < n; ++i)
+                {
+                    proW[0] += aw * (L[i] - proW[0]); proW[1] += aw * (proW[0] - proW[1]);
+                    proW[2] += aw * (R[i] - proW[2]); proW[3] += aw * (proW[2] - proW[3]);
+                    L[i] += 0.16f * (std::tanh (2.4f * proW[1] + 0.12f) - 0.1194f); R[i] += 0.16f * (std::tanh (2.4f * proW[3] + 0.12f) - 0.1194f);
+                    // the bass in the centre: the side signal (L-R) goes through a 2-pole high-pass at 120 Hz, the middle is left alone
+                    const float mid = 0.5f * (L[i] + R[i]), side = 0.5f * (L[i] - R[i]);
+                    proM[0] += am * (side - proM[0]);  const float h1 = side - proM[0];
+                    proM[1] += am * (h1 - proM[1]);    const float h2 = h1 - proM[1];
+                    L[i] = mid + h2; R[i] = mid - h2;
+                }
+            }
         }
 
     private:
@@ -698,6 +741,7 @@ namespace tsyn
         float xo[4] {}, dcX[2] {}, dcY[2] {}, tiltL = 0, tiltR = 0;
         juce::IIRFilter eqLo[2], eqHi[2], goldDip[2], goldAir[2];
         bool goldWasOn = false;
+        Svf vf[4]; float vowelSm = 0.0f; float proW[4] {}, proM[4] {};
         float lastLo = 1000.0f, lastHi = 1000.0f, compEnv = 0.0f, pFast = 0.0f, pSlow = 0.0f;
     };
 

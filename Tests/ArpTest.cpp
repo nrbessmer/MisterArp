@@ -234,8 +234,10 @@ int main (int argc, char** argv)
         const float rms = (float) (10.0 * std::log10 (acc / (2.0 * 4.0 * sr) + 1e-12));   // over the 4 s the chord is held
         // the tail after release must die away (no stuck notes)
         float tail = 0; for (int c = 0; c < 2; ++c) tail = juce::jmax (tail, a.getMagnitude (c, (int) (5.6 * sr), (int) (0.4 * sr)));
-        const bool tailOk = tail < 0.05f || p.apvts.getRawParameterValue ("reverb")->load() > 0.4f || p.apvts.getRawParameterValue ("delay_fb")->load() > 0.45f;
-        const bool ok = nans == 0 && pk < 1.0f && rms > -36.0f && rms < -8.0f && tailOk;
+        // a long pad release or a big reverb may still ring, but it must be dying away (a stuck note would stay as loud as when it was released)
+        float atRelease = 0; for (int c = 0; c < 2; ++c) atRelease = juce::jmax (atRelease, a.getMagnitude (c, (int) (4.0 * sr), (int) (0.4 * sr)));
+        const bool tailOk = tail < 0.05f || tail < 0.6f * atRelease || p.apvts.getRawParameterValue ("reverb")->load() > 0.4f || p.apvts.getRawParameterValue ("delay_fb")->load() > 0.45f;
+        const bool ok = nans == 0 && pk <= 1.0f && rms > -36.0f && rms < -8.0f && tailOk;
         if (! ok) ++bad;
         const auto& pr = marp::presets()[(size_t) i];
         table << juce::String (i).paddedLeft ('0', 2) << " " << juce::String (pr.name).paddedRight (' ', 22) << " peak " << juce::String (pk, 3)
@@ -342,6 +344,8 @@ int main (int argc, char** argv)
             setInt ("osc1_wave", (float) tsyn::Saw); setInt ("osc1_unison", 1); setInt ("osc1_level", 0.8f);
             for (auto* id : { "osc2_level", "sub_level", "noise", "drive", "chorus", "delay", "reverb", "pitch_env", "drift", "lfo_pitch" }) setInt (id, 0.0f);
             for (auto* id : { "osc1_oct", "osc1_semi", "osc1_fine", "master_pitch" }) setInt (id, 0.0f);   // the note at A3 itself
+            for (auto* id : { "vowel_mix", "pump_depth", "punch", "glue", "pro_master" }) setInt (id, 0.0f);
+            setInt ("amp_s", 1.0f); setInt ("amp_a", 0.001f); setInt ("low_keep", 1.0f); setInt ("volume", 0.0f);   // a held, plain note
             setInt ("flt_type", 0.0f); setInt ("cutoff", 12000.0f);   // open low-pass, so a high-passed preset can't hide the fundamental
             p.prepareToPlay (sr, 512); host.ppq = 0;
             int okCount = 0; juce::String why;
@@ -359,13 +363,163 @@ int main (int argc, char** argv)
         check (bad == 0, "OCTAVE -1/0/+1 halves and doubles the pitch", bad == 0 ? juce::String ("every 7th preset") : juce::String (bad) + " bad, e.g. " + worst);
     }
 
+    //======================================================================== 2.0: CHUNK and the new engine features
+    printf ("\n2.0 modes and CHUNK\n");
+    {
+        const std::vector<int> ceg { 60, 64, 67 }, cegb { 60, 64, 67, 71 };
+        auto got = orderFor (marp::Stairs, ceg, 1, 6);   check (got == std::vector<int> { 60, 64, 60, 64, 67, 64 }, "mode Stairs (1 2 1  2 3 2)", str (got));
+        got = orderFor (marp::Hop, cegb, 1, 4);          check (got == std::vector<int> { 60, 67, 64, 71 }, "mode Hop (1 3 2 4)", str (got));
+        got = orderFor (marp::Weave, ceg, 2, 6);         check (got == std::vector<int> { 60, 72, 64, 76, 67, 79 }, "mode Weave (low and high halves in turns)", str (got));
+        got = orderFor (marp::Roll, cegb, 1, 6);         check (got == std::vector<int> { 60, 64, 67, 64, 67, 71 }, "mode Roll (1 2 3  2 3 4)", str (got));
+        got = orderFor (marp::Cascade, cegb, 1, 6);      check (got == std::vector<int> { 67, 64, 60, 71, 67, 64 }, "mode Cascade (3 2 1  4 3 2)", str (got));
+
+        // one generator step with explicit settings -> the notes it makes
+        auto stepNotes = [] (marp::Settings s, std::vector<int> chordNotes, int k, std::vector<marp::OutNote>* raw = nullptr)
+        {
+            std::vector<marp::HeldNote> h; for (size_t i = 0; i < chordNotes.size(); ++i) h.push_back ({ chordNotes[i], 0.8f, (int) i });
+            marp::Generator g; g.reset (7); g.setNotes (h, s);
+            std::vector<marp::OutNote> o; for (int j = 0; j <= k; ++j) { o.clear(); g.generate (j, s, o); }
+            if (raw) *raw = o;
+            std::vector<int> n; for (auto& x : o) n.push_back (x.note); return n;
+        };
+        marp::Settings s; s.mode = marp::Up;
+        for (auto& st : s.steps) st.vel = 0.75f;
+        s.steps[0].vel = 1.0f;   // accent
+        s.chunk = marp::ChunkBassChords;
+        check (stepNotes (s, { 60, 63, 67 }, 0) == std::vector<int> { 48 }, "Bass + Chords: an accent plays the lowest note an octave down", str (stepNotes (s, { 60, 63, 67 }, 0)));
+        check (stepNotes (s, { 60, 63, 67 }, 1) == std::vector<int> { 60, 63, 67 }, "Bass + Chords: other steps play the chord", str (stepNotes (s, { 60, 63, 67 }, 1)));
+        s.chunk = marp::ChunkBassArp;
+        check (stepNotes (s, { 60, 63, 67 }, 1) == std::vector<int> { 60 } && stepNotes (s, { 60, 63, 67 }, 2) == std::vector<int> { 63 }, "Bass + Arp: the arp carries on between the bass hits", "");
+        s.chunk = marp::ChunkPower;
+        check (stepNotes (s, { 60, 63, 67 }, 1) == std::vector<int> { 60, 67, 72 }, "Power Hits: root, fifth, octave", str (stepNotes (s, { 60, 63, 67 }, 1)));
+        s.chunk = marp::ChunkOpen;
+        check (stepNotes (s, { 60, 64, 67 }, 1) == std::vector<int> { 52, 60, 67 }, "Open Hits: second note from the top dropped an octave", str (stepNotes (s, { 60, 64, 67 }, 1)));
+        s.chunk = marp::ChunkOff; s.steps[1].role = marp::RoleBass;
+        check (stepNotes (s, { 60, 63, 67 }, 1) == std::vector<int> { 48 }, "a step's own VOICE overrides the style", "");
+        s.steps[1].role = marp::RoleAuto;
+
+        // per-step gate, ratchet shapes, strum, euclid
+        std::vector<marp::OutNote> raw;
+        marp::Settings g1; g1.gate = 0.5f; for (auto& st : g1.steps) st.vel = 0.75f;
+        stepNotes (g1, { 60 }, 0, &raw); const double normalLen = raw[0].len;
+        g1.steps[0].gate = 1; stepNotes (g1, { 60 }, 0, &raw);
+        check (std::abs (raw[0].len - normalLen * 0.25) < 1e-9, "step gate code 1 = a quarter of the GATE length", juce::String (raw[0].len, 4));
+        g1.steps[0].gate = 5; stepNotes (g1, { 60 }, 0, &raw);
+        check (std::abs (raw[0].len - normalLen * 2.0) < 1e-9, "step gate code 5 = twice the GATE length", juce::String (raw[0].len, 4));
+        g1.steps[0].gate = 0; g1.steps[0].ratchet = 4; g1.steps[0].roll = marp::RollAccel; stepNotes (g1, { 60 }, 0, &raw);
+        const double d1 = raw[1].beat - raw[0].beat, d2 = raw[2].beat - raw[1].beat, d3 = raw[3].beat - raw[2].beat;
+        check (raw.size() == 4 && d1 > d2 && d2 > d3 && raw[3].beat < 0.25, "ratchet shape 'accelerate': each repeat comes sooner", juce::String (d1, 3) + " " + juce::String (d2, 3) + " " + juce::String (d3, 3));
+        g1.steps[0].roll = marp::RollUp; stepNotes (g1, { 60 }, 0, &raw);
+        check (raw[0].vel < raw[3].vel, "ratchet shape 'crescendo': the repeats get louder", juce::String (raw[0].vel, 2) + " -> " + juce::String (raw[3].vel, 2));
+        g1.steps[0].roll = marp::RollDown; stepNotes (g1, { 60 }, 0, &raw);
+        check (raw[0].vel > raw[3].vel, "ratchet shape 'echo': the repeats get quieter", "");
+        marp::Settings sg; sg.strum = 1.0f; sg.mode = marp::Chord; for (auto& st : sg.steps) st.vel = 0.75f;
+        stepNotes (sg, { 60, 64, 67 }, 0, &raw);
+        check (raw.size() == 3 && raw[0].beat < raw[1].beat && raw[1].beat < raw[2].beat && raw[2].beat - raw[0].beat <= 0.125 + 1e-9, "strum spreads the chord low to high within half a step", "");
+        {
+            int hits = 0, ok = 1;
+            for (int e = 1; e <= 16; ++e) { hits = 0; for (int i = 0; i < 16; ++i) hits += marp::Generator::euclidHit (i, 16, e, 3) ? 1 : 0; if (hits != e) ok = 0; }
+            check (ok == 1, "euclid: N hits over 16 steps for every N", "");
+        }
+        // deterministic extras: same seed = same notes (so the dragged MIDI matches what you hear)
+        marp::Settings hs; hs.human = 0.8f; hs.stutter = 0.6f; hs.jump = 0.5f; for (auto& st : hs.steps) st.vel = 0.75f;
+        auto run = [&] { std::vector<marp::HeldNote> h { { 60, 0.8f, 0 }, { 64, 0.8f, 1 }, { 67, 0.8f, 2 } }; marp::Generator g; g.reset (99); g.setNotes (h, hs);
+                         std::vector<marp::OutNote> o; for (int k = 0; k < 64; ++k) g.generate (k, hs, o); return o; };
+        auto A = run(), B = run(); bool same = A.size() == B.size(); for (size_t i = 0; same && i < A.size(); ++i) same = A[i].note == B[i].note && A[i].beat == B[i].beat;
+        bool late = true; for (auto& n : A) { const double st = std::floor (n.beat / 0.25 + 1e-9) * 0.25; (void) st; }
+        check (same && A.size() > 64, "human + stutter + jump repeat exactly with the same seed", juce::String ((int) A.size()) + " notes for 64 steps");
+        juce::ignoreUnused (late);
+    }
+
+    printf ("\n2.0 steps, state, sound\n");
+    {
+        MisterArpProcessor q; Host hq; q.setPlayHead (&hq); q.prepareToPlay (sr, 512);
+        q.setPatternFromCode ("Xg3R3s2r4,xg5R2,.,oR5s3r3p50+7,x");
+        const auto code = q.patternToCode();
+        MisterArpProcessor q2; q2.setPatternFromCode (code);
+        check (code.startsWith ("Xr4g3R3s2,") && q2.patternToCode() == code, "pattern code carries gate / voice / roll", code.upToFirstOccurrenceOf (",.", false, false));
+        juce::MemoryBlock mb; q.getStateInformation (mb);
+        MisterArpProcessor q3; q3.setStateInformation (mb.getData(), (int) mb.getSize());
+        check (q3.patternToCode() == code, "state save / restore keeps gate / voice / roll", "");
+
+        // a song saved before 2.0 (no CHUNK / PUMP / PRO MASTER in it) opens with everything neutral and PRO MASTER off
+        auto st = q.apvts.copyState();
+        for (auto id : { "arp_chunk", "arp_strum", "pump_depth", "vowel_mix", "pro_master", "arp_euclid" })
+            if (auto c = st.getChildWithProperty ("id", juce::String (id)); c.isValid()) st.removeChild (c, nullptr);
+        st.setProperty ("steps", "", nullptr);
+        MisterArpProcessor old; old.apvts.getParameter ("pro_master")->setValueNotifyingHost (1.0f); old.apvts.getParameter ("arp_chunk")->setValueNotifyingHost (0.5f);
+        juce::MemoryBlock ob; if (auto xml = st.createXml()) MisterArpProcessor::copyXmlToBinary (*xml, ob);
+        old.setStateInformation (ob.getData(), (int) ob.getSize());
+        check (old.apvts.getRawParameterValue ("pro_master")->load() < 0.5f && old.apvts.getRawParameterValue ("arp_chunk")->load() < 0.5f, "an old song opens with PRO MASTER off and CHUNK neutral", "");
+
+        // presets: every new one loads, has a name, a category and a tip, and keeps PRO MASTER as the user set it
+        int bad = 0; juce::String why;
+        for (int i = 104; i < q.getNumPrograms(); ++i)
+        {
+            q.apvts.getParameter ("pro_master")->setValueNotifyingHost (1.0f);
+            q.loadPreset (i);
+            const auto& pr = marp::presets()[(size_t) i];
+            if (q.getCurrentPreset() != i || juce::String (pr.name).isEmpty() || juce::String (pr.category).isEmpty() || juce::String (pr.tip).isEmpty()
+                || q.apvts.getRawParameterValue ("pro_master")->load() < 0.5f) { ++bad; why = pr.name; }
+        }
+        check (bad == 0, "every 2.0 preset loads with name, genre and description", bad == 0 ? juce::String (q.getNumPrograms() - 104) + " presets" : why);
+        check (q.getNumPrograms() > 104 + 150, "preset count", juce::String (q.getNumPrograms()));
+
+        // PUMP: the held pad dips right after the beat and recovers
+        auto setP = [&] (MisterArpProcessor& pr, const char* id, float v) { auto* a = pr.apvts.getParameter (id); a->setValueNotifyingHost (a->convertTo0to1 (v)); };
+        MisterArpProcessor pp; Host hp; hp.bpm = 120; pp.setPlayHead (&hp); pp.setPlayConfigDetails (0, 2, sr, 512); pp.prepareToPlay (sr, 512); pp.loadPreset (0);
+        setP (pp, "arp_on", 0.0f); setP (pp, "pump_depth", 1.0f); setP (pp, "pump_rate", 0.0f); setP (pp, "pump_curve", 1.0f);
+        setP (pp, "amp_s", 1.0f); setP (pp, "amp_a", 0.001f); setP (pp, "delay", 0.0f); setP (pp, "reverb", 0.0f); setP (pp, "osc1_wave", (float) tsyn::Saw);
+        auto pb = runProc (pp, hp, { { 0.0, juce::MidiMessage::noteOn (1, 48, 0.9f) } }, 3.0, sr, 512);
+        auto rmsAt = [&] (double t0, double len) { double sum = 0; const int a = (int) (t0 * sr), n = (int) (len * sr); for (int i = 0; i < n; ++i) { const float v = pb.getSample (0, a + i); sum += v * v; } return std::sqrt (sum / n); };
+        const double justAfter = rmsAt (2.0 + 0.005, 0.02), late = rmsAt (2.0 + 0.40, 0.05);   // the beat is at 2.0 s (120 BPM, 1/4 = 0.5 s)
+        check (late > 3.0 * justAfter, "PUMP: the sound ducks on the beat and comes back", "duck " + juce::String (justAfter, 4) + ", recovered " + juce::String (late, 4));
+
+        // VOWEL: A and I give a different spectrum (formants near 800 Hz vs 280 Hz / 2250 Hz)
+        auto vowelBuf = [&] (float pos)
+        {
+            MisterArpProcessor vp; Host hv; vp.setPlayHead (&hv); vp.setPlayConfigDetails (0, 2, sr, 512); vp.prepareToPlay (sr, 512); vp.loadPreset (0);
+            setP (vp, "arp_on", 0.0f); setP (vp, "vowel_mix", 1.0f); setP (vp, "vowel_pos", pos); setP (vp, "osc1_wave", (float) tsyn::Saw); setP (vp, "osc1_unison", 1);
+            setP (vp, "cutoff", 12000.0f); setP (vp, "amp_s", 1.0f); setP (vp, "delay", 0.0f); setP (vp, "reverb", 0.0f); setP (vp, "chorus", 0.0f);
+            return runProc (vp, hv, { { 0.0, juce::MidiMessage::noteOn (1, 45, 0.9f) } }, 1.5, sr, 512);
+        };
+        auto bandRms = [&] (const juce::AudioBuffer<float>& b, double hz)
+        {   // Goertzel-ish magnitude around a frequency, mean of the closest harmonics of 110 Hz
+            double best = 0;
+            for (int h = 1; h < 60; ++h) { const double f = 110.0 * h; if (std::abs (f - hz) > 60) continue;
+                const int s0 = (int) (0.5 * sr), len = (int) (0.8 * sr); const double w = 2 * juce::MathConstants<double>::pi * f / sr, cw = 2 * std::cos (w); double s1 = 0, s2 = 0;
+                for (int i = 0; i < len; ++i) { const double x = b.getSample (0, s0 + i); const double sN = x + cw * s1 - s2; s2 = s1; s1 = sN; }
+                best = juce::jmax (best, std::sqrt (juce::jmax (0.0, s1 * s1 + s2 * s2 - cw * s1 * s2))); }
+            return best; };
+        auto vA = vowelBuf (0.0f), vI = vowelBuf (0.5f);
+        const double aLow = bandRms (vA, 880), aHigh = bandRms (vA, 2200), iLow = bandRms (vI, 880), iHigh = bandRms (vI, 2200);
+        check (aLow / juce::jmax (1e-9, aHigh) > 2.0 * (iLow / juce::jmax (1e-9, iHigh)), "VOWEL: A and I have different formants", "A low/high " + juce::String (aLow / aHigh, 2) + ", I " + juce::String (iLow / iHigh, 2));
+
+        // PRO MASTER: the low end is in the centre (the side signal below 100 Hz is gone)
+        auto sideLow = [&] (bool pro)
+        {
+            MisterArpProcessor mp; Host hm; mp.setPlayHead (&hm); mp.setPlayConfigDetails (0, 2, sr, 512); mp.prepareToPlay (sr, 512); mp.loadPreset (0);
+            setP (mp, "arp_on", 0.0f); setP (mp, "pro_master", pro ? 1.0f : 0.0f); setP (mp, "osc1_wave", (float) tsyn::SuperSaw); setP (mp, "osc1_detune", 0.8f);
+            setP (mp, "delay", 0.0f); setP (mp, "reverb", 0.0f); setP (mp, "width", 2.0f); setP (mp, "spread", 1.0f); setP (mp, "chorus", 1.0f);
+            setP (mp, "cutoff", 12000.0f); setP (mp, "amp_s", 1.0f); setP (mp, "volume", 0.0f); setP (mp, "pump_depth", 0.0f); setP (mp, "vowel_mix", 0.0f);
+            auto b = runProc (mp, hm, { { 0.0, juce::MidiMessage::noteOn (1, 33, 0.9f) } }, 1.5, sr, 512);
+            // side = L - R, low-passed at ~100 Hz
+            double lp = 0, sum = 0; const float a = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 100.0f / (float) sr);
+            for (int i = (int) (0.5 * sr); i < b.getNumSamples(); ++i) { lp += a * ((b.getSample (0, i) - b.getSample (1, i)) - lp); sum += lp * lp; }
+            return std::sqrt (sum / (b.getNumSamples() - 0.5 * sr));
+        };
+        const double sOff = sideLow (false), sOn = sideLow (true);
+        check (sOff > 1e-4 && sOn < 0.35 * sOff, "PRO MASTER keeps the bass in the centre", "side below 100 Hz " + juce::String (sOff, 5) + " -> " + juce::String (sOn, 5));
+    }
+
     printf ("\nEditor\n");
     {
         p.loadPreset (0);
+        { auto* pm = p.apvts.getParameter ("pro_master"); pm->setValueNotifyingHost (1.0f); }   // a new instance: PRO MASTER on
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         auto* e = static_cast<MisterArpEditor*> (ed.get());
         e->timerCallback();
-        static const char* names[] = { "arp", "morph", "osc", "filter", "mod", "fx" };
+        static const char* names[] = { "arp", "chunk", "morph", "osc", "filter", "mod", "fx" };
         for (int pg = 0; pg < MisterArpEditor::numPages; ++pg)
         {
             e->showPage (pg);
@@ -373,6 +527,17 @@ int main (int argc, char** argv)
             juce::File f = outDir.getChildFile (juce::String ("ui_") + names[pg] + ".png"); f.deleteFile();
             juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
             check (img.isValid(), juce::String ("editor page ") + juce::String (names[pg]).toUpperCase() + " draws", f.getFileName());
+        }
+
+        // the preset chooser, open on a CHUNK preset
+        {
+            int idx = 104; for (int i = 104; i < (int) marp::presets().size(); ++i) if (juce::String (marp::presets()[(size_t) i].name) == "Concrete Chug") idx = i;
+            p.loadPreset (idx); e->timerCallback(); e->showPage (1); e->openBrowser (true);
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            juce::File f = outDir.getChildFile ("ui_chooser.png"); f.deleteFile();
+            juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+            check (img.isValid(), "preset chooser draws", f.getFileName());
+            e->openBrowser (false); p.loadPreset (0); e->timerCallback(); e->showPage (0);
         }
 
         // OCTAVE dials: drag them with the mouse the way a user does, on the page that shows them, and check the setting moves

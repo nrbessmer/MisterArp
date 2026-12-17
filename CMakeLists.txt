@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(MisterArp VERSION 1.9.0)
+project(MisterArp VERSION 2.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "" FORCE)
@@ -61,13 +61,14 @@ target_link_libraries(MisterArp
 # Optional self-test + demo-video renderer (cmake -DMA_TESTS=ON)
 option(MA_TESTS "Build the self-test and video console apps" OFF)
 if(MA_TESTS)
-  foreach(t MATest MAVideo)
+  foreach(t MATest MAVideo MAGolden)
     juce_add_console_app(${t} PRODUCT_NAME "${t}")
-    target_compile_definitions(${t} PRIVATE JucePlugin_Name="Mister Arp" JucePlugin_VersionString="1.0.0" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_compile_definitions(${t} PRIVATE JucePlugin_Name="Mister Arp" JucePlugin_VersionString="2.0.0" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(${t} PRIVATE MisterArpData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
   endforeach()
   target_sources(MATest PRIVATE Tests/ArpTest.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
   target_sources(MAVideo PRIVATE Tests/VideoRender.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+  target_sources(MAGolden PRIVATE Tests/GoldenRender.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
 
   # Licence end-to-end test (client code <-> the real service code on a fake Stripe): see Tests/LicenceE2E.cpp.
   # Run it with the stand-in server from the website assets: licence-service/client/tests/run_e2e.sh <build dir>

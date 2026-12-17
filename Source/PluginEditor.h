@@ -6,10 +6,11 @@
 */
 #pragma once
 #include "PluginProcessor.h"
+#include "PresetBrowser.h"
 
 namespace marpui
 {
-    // 16 columns x (step / velocity / ratchet / probability / note / tie)
+    // 16 columns x (step / velocity / gate / voice / ratchet / roll / chance / note / tie)
     class StepGrid : public juce::Component, public juce::TooltipClient
     {
     public:
@@ -22,7 +23,7 @@ namespace marpui
         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
         juce::String getTooltip() override;
         void setPlayingStep (int s) { if (s != playing) { playing = s; repaint(); } }
-        enum Row { RStep = 0, RVel, RRatchet, RProb, RNote, RTie, kRows };
+        enum Row { RStep = 0, RVel, RGate, RRole, RRatchet, RRoll, RProb, RNote, RTie, kRows };
     private:
         juce::Rectangle<int> cell (int col, int row) const;
         int colAt (int x) const;
@@ -32,6 +33,28 @@ namespace marpui
         int playing = -1, dragRow = -1, dragStartTrans = 0, dragStartY = 0;
         bool paintOn = true;
         static constexpr int kLabelW = 78;
+    };
+
+    // The preset header: < name (click to open the chooser) >  star  BROWSE, and the preset's one-line description under it.
+    // < > step through whatever the chooser is showing (a genre, the favourites, a search), in browse order.
+    class PresetHeader : public juce::Component
+    {
+    public:
+        std::function<int()> getCurrent;
+        std::function<void (int)> load;
+        std::function<void()> openBrowser;
+        PresetHeader();
+        void sync();
+        void resized() override;
+        void paint (juce::Graphics&) override;
+        void step (int d);
+    private:
+        MAUI::ArrowButton prev { false }, next { true };
+        MAUI::StarButton star;
+        juce::TextButton nameButton, browse { "BROWSE" };
+        juce::Label tip;
+        int shown = -2; bool shownFav = false;
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetHeader)
     };
 
     // Drag this into a DAW track to get the arp as MIDI; click to save it to Music/Mister Arp.
@@ -62,22 +85,24 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void timerCallback() override;   // public so tests / the video renderer can drive it
-    void showPage (int page);   // 0 ARP, 1 MORPH, 2.. the sound pages (OSC, FILTER, MOD, FX)
-    static constexpr int numPages = 6;
+    void showPage (int page);   // 0 ARP, 1 CHUNK, 2 MORPH, 3.. the sound pages (OSC, FILTER, MOD, FX)
+    static constexpr int numPages = 7;
+    void openBrowser (bool open);   // the preset chooser (for the screenshot tool too)
 
     MisterArpProcessor& proc;
     tui::LnF lnf;
     neon::BackdropCache backdrop;
     juce::Image logo;
-    tui::PresetBar presetBar;
+    marpui::PresetHeader presetBar;
+    MAUI::PresetBrowser browser;
     tui::Scope scope;
     juce::OwnedArray<juce::TextButton> pageTabs;
-    tui::Toggle arpOn, latch;
-    tui::Choice mode, rate, key, scale, bars, morphBars, morphCurve;
+    tui::Toggle arpOn, latch, proMaster;
+    tui::Choice mode, rate, key, scale, bars, morphBars, morphCurve, chunkStyle, pumpRate, pumpCurve;
     std::vector<tui::Knob*> morphKnobs;
     std::vector<std::unique_ptr<tui::Knob>> knobs;
     tui::Knob *oct = nullptr, *gate = nullptr, *swing = nullptr, *numSteps = nullptr, *velKeys = nullptr, *bpm = nullptr;
-    std::vector<tui::Knob*> quick;
+    std::vector<tui::Knob*> quick, chunkKnobs, pumpKnobs;
     marpui::StepGrid grid;
     marpui::DragMidi dragMidi;
     juce::Label status, tempoLabel;
@@ -85,7 +110,7 @@ public:
     juce::MidiKeyboardComponent keyboard;
     juce::TooltipWindow tooltips { this, 500 };
     int page = 0;
-    juce::Rectangle<int> rPattern, rScale, rQuick, rGrid, rTop, rMorph, rMorphBar, rArpGrid, rMorphGrid;
+    juce::Rectangle<int> rPattern, rScale, rQuick, rGrid, rTop, rMorph, rMorphBar, rArpGrid, rMorphGrid, rStyle, rGen, rPump, rChunkGrid;
     float shownMorph = -2.0f;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MisterArpEditor)
 };

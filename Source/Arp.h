@@ -22,10 +22,13 @@ namespace marp
 {
     static constexpr int kMaxSteps = 16;
 
-    enum Mode { Up = 0, Down, UpDown, DownUp, AsPlayed, Random, Chord, Converge, Diverge, PinkyUp, ThumbUp, kNumModes };
+    // the first 11 are the original modes (saved songs and presets use them by name or number); new ones are appended
+    enum Mode { Up = 0, Down, UpDown, DownUp, AsPlayed, Random, Chord, Converge, Diverge, PinkyUp, ThumbUp,
+                Stairs, Hop, Weave, Roll, Cascade, kNumModes };
     inline const juce::StringArray& modeNames()
     {
-        static const juce::StringArray n { "Up", "Down", "Up/Down", "Down/Up", "As Played", "Random", "Chord", "Converge", "Diverge", "Pinky", "Thumb" };
+        static const juce::StringArray n { "Up", "Down", "Up/Down", "Down/Up", "As Played", "Random", "Chord", "Converge", "Diverge", "Pinky", "Thumb",
+                                                 "Stairs", "Hop", "Weave", "Roll", "Cascade" };
         return n;
     }
 
@@ -64,6 +67,23 @@ namespace marp
         return note;
     }
 
+    // what a step plays (CHUNK): Auto follows the CHUNK style, the rest force one voicing for that step
+    enum Role { RoleAuto = 0, RoleArp, RoleChord, RoleBass, RoleTop, RolePower, RoleOctave, RoleOpen, kNumRoles };
+    inline const char* roleShort (int r) { static const char* n[] = { "AUTO", "ARP", "CHORD", "BASS", "TOP", "POWER", "OCT", "OPEN" }; return n[juce::jlimit (0, 7, r)]; }
+    // ratchet shapes: even, crescendo, decrescendo (echo), accelerating (bouncing ball)
+    enum RollShape { RollEven = 0, RollUp, RollDown, RollAccel, kNumRolls };
+    // gate multiplier per step (x the GATE knob)
+    inline float gateMul (int code) { static const float m[] = { 1.0f, 0.25f, 0.5f, 0.75f, 1.5f, 2.0f, 3.0f, 4.0f }; return m[juce::jlimit (0, 7, code)]; }
+    inline const char* gateName (int code) { static const char* n[] = { "1x", "1/4", "1/2", "3/4", "1.5x", "2x", "3x", "4x" }; return n[juce::jlimit (0, 7, code)]; }
+
+    // CHUNK styles: how the pattern's steps choose their voicing when a step's ROLE is Auto
+    enum Chunk { ChunkOff = 0, ChunkChords, ChunkBassChords, ChunkBassArp, ChunkPower, ChunkBounce, ChunkSkank, ChunkOpen, kNumChunk };
+    inline const juce::StringArray& chunkNames()
+    {
+        static const juce::StringArray n { "Off", "Chord Hits", "Bass + Chords", "Bass + Arp", "Power Hits", "Octave Bounce", "Offbeat Skank", "Open Hits" };
+        return n;
+    }
+
     struct Step
     {
         bool  on = true;
@@ -72,6 +92,9 @@ namespace marp
         float prob = 1.0f;     // 0..1
         int   trans = 0;       // -12..12 semitones
         bool  tie = false;     // hold the previous note through this step
+        int   gate = 0;        // 0..7 gate multiplier code (0 = the GATE knob as it is)
+        int   role = RoleAuto; // 0..7
+        int   roll = RollEven; // 0..3 ratchet shape
     };
 
     struct Settings
@@ -84,6 +107,15 @@ namespace marp
         int    numSteps = 16;
         int    key = 0, scale = 0;
         float  velFromKeys = 0.0f;  // 0 = step velocity only, 1 = played velocity scales it
+        // 2.0 additions - all neutral at their defaults, so older presets and songs play exactly as before
+        int    chunk = ChunkOff;
+        float  strum = 0.0f;      // 0..1 spreads a chord over up to half a step, low to high
+        float  accent = 0.0f;     // 0..1 widens the gap between loud and soft steps
+        float  human = 0.0f;      // 0..1 laid-back timing and velocity wobble
+        float  stutter = 0.0f;    // 0..1 chance that a step turns into a 2-4 note stutter
+        float  jump = 0.0f;       // 0..1 chance that a note jumps an octave
+        int    euclid = 0;        // 0 = off, 1..16 hits spread evenly over the steps
+        int    rotate = 0;        // 0..15 turns the euclid pattern
         std::array<Step, kMaxSteps> steps {};
     };
 
@@ -142,6 +174,28 @@ namespace marp
                     if (n == 1) seq = asc;
                     else for (int i = 1; i < n; ++i) { seq.push_back (asc.front()); seq.push_back (asc[(size_t) i]); }
                     break;
+                case Stairs:      // two steps forward, one back: 1 2 1  2 3 2  3 4 3 ...
+                    if (n < 2) seq = asc;
+                    else for (int i = 0; i < n - 1; ++i) { seq.push_back (asc[(size_t) i]); seq.push_back (asc[(size_t) i + 1]); seq.push_back (asc[(size_t) i]); }
+                    break;
+                case Hop:         // every other note up, then the ones in between
+                    for (int i = 0; i < n; i += 2) seq.push_back (asc[(size_t) i]);
+                    for (int i = 1; i < n; i += 2) seq.push_back (asc[(size_t) i]);
+                    break;
+                case Weave:       // the lower half and the upper half taken in turns
+                {
+                    const int h = n / 2;
+                    for (int i = 0; i < n; ++i) { if (i < h) seq.push_back (asc[(size_t) i]); if (h + i < n) seq.push_back (asc[(size_t) (h + i)]); }
+                    break;
+                }
+                case Roll:        // overlapping runs of three, climbing: 1 2 3  2 3 4  3 4 5 ...
+                    if (n < 3) seq = asc;
+                    else for (int i = 0; i + 2 < n; ++i) for (int j = 0; j < 3; ++j) seq.push_back (asc[(size_t) (i + j)]);
+                    break;
+                case Cascade:     // runs of three that fall, each one starting a step higher: 3 2 1  4 3 2  5 4 3 ...
+                    if (n < 3) seq.assign (asc.rbegin(), asc.rend());
+                    else for (int i = 0; i + 2 < n; ++i) for (int j = 2; j >= 0; --j) seq.push_back (asc[(size_t) (i + j)]);
+                    break;
                 case Up: case AsPlayed: case Random: case Chord: default: seq = asc; break;
             }
             if (noteIndex >= (int) seq.size()) noteIndex = 0;
@@ -150,12 +204,15 @@ namespace marp
         bool hasNotes() const noexcept { return ! seq.empty(); }
 
         // step k on the grid -> zero or more notes (appended to out). Returns the pattern step index.
+        // Everything added in 2.0 is neutral at its default: the random numbers are drawn in the old order and
+        // amount, so presets and songs from before play note for note as they did.
         int generate (juce::int64 k, const Settings& s, std::vector<OutNote>& out)
         {
             const int ns = juce::jlimit (1, kMaxSteps, s.numSteps);
             const int si = (int) (k % ns);
             const auto& st = s.steps[(size_t) si];
             if (seq.empty() || ! st.on || st.tie) return si;
+            if (s.euclid > 0 && ! euclidHit (si, ns, s.euclid, s.rotate)) return si;
             if (st.prob < 0.999f && rng.nextFloat() >= st.prob) return si;
 
             // ties on the following steps extend this note
@@ -166,34 +223,117 @@ namespace marp
                 if (nx.on && nx.tie) ++ties; else break;
             }
             const double sb = s.stepBeats;
-            const double start = stepStart (k, s);
-            const int r = juce::jlimit (1, 4, st.ratchet);
-            const double sub = sb / r;
-            const double len = ties > 0 ? (double) ties * sb + s.gate * sb : juce::jmax (0.01, s.gate * sub);
-
-            auto addNote = [&] (const HeldNote& h, double at, double l, float velMul)
+            double start = stepStart (k, s);
+            if (s.human > 0.0f) start += (double) rng.nextFloat() * s.human * 0.15 * sb;   // only ever a little late: never before the step
+            int r = juce::jlimit (1, 4, st.ratchet);
+            int shape = st.roll;
+            if (s.stutter > 0.0f && ties == 0 && rng.nextFloat() < s.stutter * 0.5f) { r = 2 + rng.nextInt (3); if (shape == RollEven) shape = RollDown; }
+            // spacing of the repeats inside the step
+            double pos[4] = { 0, 0, 0, 0 }, span[4] = { 1, 1, 1, 1 };
+            float rv[4] = { 1, 1, 1, 1 };
             {
-                int note = h.note + st.trans;
+                if (shape == RollAccel && r > 1)
+                {
+                    const double q = 0.7, d0 = (1.0 - q) / (1.0 - std::pow (q, (double) r));
+                    double acc = 0.0;
+                    for (int j = 0; j < r; ++j) { const double d = d0 * std::pow (q, (double) j); pos[j] = acc; span[j] = d; acc += d; }
+                }
+                else for (int j = 0; j < r; ++j) { pos[j] = (double) j / r; span[j] = 1.0 / r; }
+                for (int j = 0; j < r; ++j)
+                {
+                    const float t = r > 1 ? (float) j / (float) (r - 1) : 0.0f;
+                    rv[j] = shape == RollUp ? 0.55f + 0.45f * t : shape == RollDown ? 1.0f - 0.55f * t : shape == RollAccel ? 0.7f + 0.3f * t : (j == 0 ? 1.0f : 0.85f);
+                }
+            }
+            const float gm = gateMul (st.gate);
+            const double sub = sb / r;
+            const double len = ties > 0 ? (double) ties * sb + s.gate * gm * sb : juce::jmax (0.01, s.gate * gm * sub);
+
+            // which voicing does this step play?
+            int role = st.role;
+            const bool accented = st.vel >= 0.9f;
+            if (role == RoleAuto)
+            {
+                switch (s.chunk)
+                {
+                    case ChunkChords:     role = RoleChord; break;
+                    case ChunkBassChords: role = accented ? RoleBass : RoleChord; break;
+                    case ChunkBassArp:    role = accented ? RoleBass : RoleArp; break;
+                    case ChunkPower:      role = RolePower; break;
+                    case ChunkBounce:     role = RoleArp; break;
+                    case ChunkSkank:      role = (si % 2 == 1) ? RoleChord : RoleBass; break;
+                    case ChunkOpen:       role = RoleOpen; break;
+                    default:              role = s.mode == Chord ? RoleChord : RoleArp; break;
+                }
+            }
+            const bool bounceLow = s.chunk == ChunkBounce && role == RoleArp && (si % 2 == 0);
+
+            auto addNote = [&] (const HeldNote& h, double at, double l, float velMul, int octShift)
+            {
+                int note = h.note + st.trans + octShift;
                 note = quantise (note, s.key, s.scale);
                 while (note > 120) note -= 12;
                 while (note < 12) note += 12;
-                const float v = juce::jlimit (0.05f, 1.0f, st.vel * velMul * (1.0f - s.velFromKeys + s.velFromKeys * h.vel));
+                float v = juce::jlimit (0.05f, 1.0f, st.vel * velMul * (1.0f - s.velFromKeys + s.velFromKeys * h.vel));
+                if (s.accent > 0.0f) v = juce::jlimit (0.05f, 1.0f, 0.75f + (v - 0.75f) * (1.0f + 2.0f * s.accent));
+                if (s.human > 0.0f) v = juce::jlimit (0.05f, 1.0f, v * (1.0f + (rng.nextFloat() - 0.5f) * 0.3f * s.human));
                 out.push_back ({ at, l, note, v });
             };
 
-            if (s.mode == Chord)
+            // the notes this step plays
+            std::vector<HeldNote>& voicing = scratchVoicing; voicing.clear();
+            const bool isChordMode = s.mode == Chord;
+            const bool usesArp = role == RoleArp || role == RoleOctave;
+            HeldNote arpNote { 60, 0.8f, 0 };
+            if (usesArp)
             {
-                const int oct = (int) (counter % juce::jlimit (1, 4, s.octaves));
-                for (int j = 0; j < r; ++j)
-                    for (auto h : chord) { h.note += 12 * oct; addNote (h, start + j * sub, r > 1 ? juce::jmax (0.01, s.gate * sub) : len, j == 0 ? 1.0f : 0.8f); }
-                ++counter;
-                return si;
+                arpNote = s.mode == Random ? seq[(size_t) rng.nextInt ((int) seq.size())] : seq[(size_t) (noteIndex % (int) seq.size())];
+                if (s.jump > 0.0f && rng.nextFloat() < s.jump * 0.5f) arpNote.note += rng.nextBool() ? 12 : -12;
             }
-            const HeldNote& h = s.mode == Random ? seq[(size_t) rng.nextInt ((int) seq.size())] : seq[(size_t) (noteIndex % (int) seq.size())];
-            for (int j = 0; j < r; ++j) addNote (h, start + j * sub, r > 1 ? juce::jmax (0.01, s.gate * sub) : len, j == 0 ? 1.0f : 0.85f);
-            noteIndex = (noteIndex + 1) % (int) seq.size();
+            switch (role)
+            {
+                case RoleChord:
+                {
+                    const int oct = (int) (counter % juce::jlimit (1, 4, s.octaves));
+                    for (auto h : chord) { h.note += 12 * oct; voicing.push_back (h); }
+                    break;
+                }
+                case RoleBass:   { auto h = chord.front(); h.note -= 12; voicing.push_back (h); break; }
+                case RoleTop:    voicing.push_back (chord.back()); break;
+                case RolePower:  { const auto h = chord.front(); voicing.push_back (h); auto f = h; f.note += 7; voicing.push_back (f); auto o = h; o.note += 12; voicing.push_back (o); break; }
+                case RoleOctave: { auto lo = arpNote; lo.note -= 12; voicing.push_back (lo); voicing.push_back (arpNote); break; }
+                case RoleOpen:
+                {
+                    voicing = chord;
+                    if (voicing.size() >= 3) voicing[voicing.size() - 2].note -= 12; else voicing.front().note -= 12;
+                    std::sort (voicing.begin(), voicing.end(), [] (auto& a, auto& b) { return a.note < b.note; });
+                    break;
+                }
+                case RoleArp: default: voicing.push_back (arpNote); break;
+            }
+            const int nv = (int) voicing.size();
+            const double strumStep = (nv > 1 && s.strum > 0.0f) ? (double) s.strum * 0.5 * sb / (double) (nv - 1) : 0.0;
+            for (int j = 0; j < r; ++j)
+            {
+                // the original chord mode softened its repeats to 0.8, the single-note modes to 0.85
+                const float vm = (shape == RollEven && j > 0) ? (isChordMode && role == RoleChord ? 0.8f : 0.85f) : rv[j];
+                // evenly spaced repeats keep the exact arithmetic of the original code
+                const double at = shape == RollAccel ? start + pos[j] * sb : start + j * sub;
+                const double l = r > 1 ? juce::jmax (0.01, shape == RollAccel ? s.gate * gm * span[j] * sb : s.gate * gm * sub) : len;
+                for (int n = 0; n < nv; ++n)
+                    addNote (voicing[(size_t) n], at + strumStep * n, l, vm, bounceLow ? -12 : 0);
+            }
+            if (usesArp) noteIndex = (noteIndex + 1) % (int) seq.size();
             ++counter;
             return si;
+        }
+
+        // Euclidean spread: `hits` evenly over `n` steps, turned by `rot`
+        static bool euclidHit (int step, int n, int hits, int rot) noexcept
+        {
+            hits = juce::jlimit (0, n, hits);
+            const int i = ((step + rot) % n + n) % n;
+            return (i * hits) % n < hits;
         }
 
         static double stepStart (juce::int64 k, const Settings& s) noexcept
@@ -203,7 +343,7 @@ namespace marp
         }
 
     private:
-        std::vector<HeldNote> seq, chord;
+        std::vector<HeldNote> seq, chord, scratchVoicing;
         int noteIndex = 0;
         juce::int64 counter = 0;
         juce::Random rng { 0x5eed };
@@ -214,10 +354,12 @@ namespace marp
     class Player
     {
     public:
+        // the self-test sets this so random modes and chance steps repeat exactly from run to run (0 = a different seed every time)
+        static uint32_t& fixedSeed() { static uint32_t s = 0; return s; }
         void prepare (double sampleRate) { sr = sampleRate; reset(); }
         void reset()
         {
-            held.clear(); latched.clear(); pending.clear(); gen.reset ((uint32_t) juce::Time::getMillisecondCounter());
+            held.clear(); latched.clear(); pending.clear(); gen.reset (fixedSeed() != 0 ? fixedSeed() : (uint32_t) juce::Time::getMillisecondCounter());
             freeBeat = 0.0; lastStep = -1; nextK = -1; orderCounter = 0; anyPhysical = false; currentStep.store (-1);
         }
 
