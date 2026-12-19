@@ -4,7 +4,7 @@
 import sys, os, json, glob, importlib.util
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import mapreset
-ORDER = ["presets_chunk1.py", "presets_chunk2.py", "presets_genre1.py", "presets_genre2.py"]
+ORDER = ["presets_chunk1.py", "presets_chunk2.py", "presets_genre1.py", "presets_genre2.py", "presets_v21a.py", "presets_v21b.py", "presets_v21c.py"]
 for f in ORDER:
     path = os.path.join(HERE, f)
     if os.path.exists(path):

@@ -330,7 +330,7 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
       arpOn (p.apvts, "arp_on", "ARP ON", Col::cyan, "Arpeggiator on/off. Off = Mister Arp plays like a normal synth."),
       latch (p.apvts, "arp_latch", "LATCH", Col::amber, "Latch: the arp keeps playing after you let go. Play a new chord to replace it."),
       proMaster (p.apvts, "pro_master", "PRO MASTER", Col::green, "PRO MASTER: warmth in the lows, glue and the bass kept in the centre, and every preset at the same loudness. On in a new instance; songs saved before 2.0 open with it off, so they sound as they did."),
-      mode (p.apvts, "arp_mode", "Order of the notes: Up, Down, Up/Down, As Played, Random, Chord (all at once), Converge/Diverge, Pinky, Thumb, and the new Stairs (2 forward 1 back), Hop (every other note), Weave (low and high in turns), Roll (overlapping runs of three), Cascade (falling runs)."),
+      mode (p.apvts, "arp_mode", "Order of the notes: Up, Down, Up/Down, As Played, Random, Chord (all at once), Converge/Diverge, Pinky, Thumb, and the new Stairs (2 forward 1 back), Hop (every other note), Weave (low and high in turns), Roll (overlapping runs of three), Cascade (falling runs), and in 2.1 Thirds, Spiral (from the middle outward), Shuffle (a fixed scramble), Octaves, Pyramid (growing runs), Trill."),
       rate (p.apvts, "arp_rate", "Step length: 1/16 = sixteenth notes, T = triplets, D = dotted."),
       key (p.apvts, "arp_key", "Key for the SCALE quantiser."),
       scale (p.apvts, "arp_scale", "Snaps every note (including per-step transposes) to a scale. Off = no snapping."),
@@ -338,6 +338,9 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
       morphBars (p.apvts, "morph_bars", "MORPH: how long one morph takes, locked to the song. Off = the sound stays as set."),
       morphCurve (p.apvts, "morph_curve", "Sweep: there and back. Ramp: builds, then snaps back. Steps: four states per cycle. Random: a new state every bar."),
       chunkStyle (p.apvts, "arp_chunk", "CHUNK style: how the steps are voiced. Chord Hits = the whole chord every step. Bass + Chords / Bass + Arp = accent steps (gold velocity bars, 90% and up) play the bass, the others the chord or the arp. Power Hits, Octave Bounce, Offbeat Skank, Open Hits. A step's VOICE row overrides it."),
+      voicing (p.apvts, "arp_voicing", "How a chord hit is spread: Close (as played), Drop 2 (second note from the top an octave down), Spread (every other note an octave up), Shell (root, third, seventh only) or Rolling (a different inversion on every hit). Works on chord hits."),
+      octOrder (p.apvts, "arp_octmode", "How the octaves are arranged when OCTAVES is 2 or more: Stack (one octave after another), Per Note (each note through its octaves), Rotate (the octave shifts from note to note) or Pedal (the lowest note between all the others)."),
+      flipDir (p.apvts, "arp_flip", "Reverses the direction of the arp every 1, 2 or 4 bars, so a run climbs for a while and then falls."),
       pumpRate (p.apvts, "pump_rate", "How often the PUMP ducks the sound: every beat (1/4), 8th or 16th."),
       pumpCurve (p.apvts, "pump_curve", "How fast the sound comes back after each duck: Snap (quick), Pump, Breathe (slow, big)."),
       grid (p), dragMidi (p), panel (p.apvts, false),
@@ -390,12 +393,14 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
     pumpKnobs.push_back (k ("vowel_mix", "VOWEL", Col::violet, "Formant filter that makes the sound talk (A E I O U). 0 = off."));
     pumpKnobs.push_back (k ("vowel_pos", "A-E-I-O-U", Col::violet, "Which vowel: left A, then E, I, O, right U."));
     pumpKnobs.push_back (k ("vowel_scan", "SCAN", Col::violet, "Moves the vowel back and forth over two bars of the song."));
+    varyKnobs.push_back (k ("arp_mutate", "EVOLVE", Col::pink, "The note order slowly rearranges itself while it plays: the line drifts away from where it began. Play a new chord to start over."));
     addAndMakeVisible (morphBars); addAndMakeVisible (morphCurve);
 
     {   // one row of tabs: the arp, the chunk, the morph, then the synth's pages
-        static const char* names[numPages] = { "ARP", "CHUNK", "MORPH", "OSC", "FILTER", "MOD", "FX" };
+        static const char* names[numPages] = { "ARP", "CHUNK", "VARY", "MORPH", "OSC", "FILTER", "MOD", "FX" };
         static const char* tips[numPages] = { "Arpeggiator: pattern, steps, scale, quick sound and drag-out MIDI.",
                                               "CHUNK: bass + chord patterns, strum, accents, stutter, euclid, pump and vowel.",
+                                              "VARY: chord voicings, octave order, direction flip and an arp that evolves.",
                                               "MORPH: the sound drifts over the bars, locked to the song.",
                                               "Oscillators 1 and 2, sub and noise.",
                                               "Filter, filter envelope and volume envelope.",
@@ -405,7 +410,7 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
         {
             auto* t = pageTabs.add (new juce::TextButton (names[i]));
             t->setClickingTogglesState (false);
-            t->setColour (juce::TextButton::buttonOnColourId, i == 1 ? Col::amber : Col::pink);
+            t->setColour (juce::TextButton::buttonOnColourId, i == 1 ? Col::amber : i == 2 ? Col::cyan : Col::pink);
             t->setTooltip (tips[i]);
             t->onClick = [this, i] { showPage (i); };
             addAndMakeVisible (t);
@@ -428,7 +433,7 @@ MisterArpEditor::MisterArpEditor (MisterArpProcessor& p)
     keyboard.setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colours::transparentBlack);
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &presetBar, &scope, &arpOn, &latch, &proMaster, &mode, &rate, &key, &scale,
-                                                                          &bars, &chunkStyle, &pumpRate, &pumpCurve, &grid, &dragMidi, &status, &tempoLabel, &panel, &keyboard })
+                                                                          &bars, &chunkStyle, &pumpRate, &pumpCurve, &voicing, &octOrder, &flipDir, &grid, &dragMidi, &status, &tempoLabel, &panel, &keyboard })
         addAndMakeVisible (c);
     addChildComponent (browser);
 
@@ -452,34 +457,36 @@ void MisterArpEditor::showPage (int p)
     page = juce::jlimit (0, numPages - 1, p);
     proc.apvts.state.setProperty ("ui_arp_page", page, nullptr);   // the editor opens on the page you left it on
     for (int i = 0; i < pageTabs.size(); ++i) pageTabs[i]->setToggleState (i == page, juce::dontSendNotification);
-    const bool a = page == 0, c = page == 1, m = page == 2;
+    const bool a = page == 0, c = page == 1, v = page == 2, m = page == 3;
     for (juce::Component* w : std::initializer_list<juce::Component*> { &mode, &rate, &key, &scale }) w->setVisible (a);
     for (juce::Component* w : std::initializer_list<juce::Component*> { &morphBars, &morphCurve }) w->setVisible (m);
     for (juce::Component* w : std::initializer_list<juce::Component*> { &chunkStyle, &pumpRate, &pumpCurve }) w->setVisible (c);
+    for (juce::Component* w : std::initializer_list<juce::Component*> { &voicing, &octOrder, &flipDir }) w->setVisible (v);
     for (auto& kn : knobs)
     {
         const bool isMorph = std::find (morphKnobs.begin(), morphKnobs.end(), kn.get()) != morphKnobs.end();
         const bool isChunk = std::find (chunkKnobs.begin(), chunkKnobs.end(), kn.get()) != chunkKnobs.end()
                           || std::find (pumpKnobs.begin(), pumpKnobs.end(), kn.get()) != pumpKnobs.end();
-        kn->setVisible (isMorph ? m : isChunk ? c : a);
+        const bool isVary = std::find (varyKnobs.begin(), varyKnobs.end(), kn.get()) != varyKnobs.end();
+        kn->setVisible (isMorph ? m : isChunk ? c : isVary ? v : a);
     }
-    grid.setVisible (a || c || m); status.setVisible (a || c || m);
-    panel.setVisible (page >= 3);
-    if (page >= 3) panel.setPage (page - 3);
+    grid.setVisible (a || c || v || m); status.setVisible (a || c || v || m);
+    panel.setVisible (page >= 4);
+    if (page >= 4) panel.setPage (page - 4);
     resized();
     repaint();
 }
 
 void MisterArpEditor::timerCallback()
 {
-    if (page == 2 && std::abs (proc.morphNow.load() - shownMorph) > 0.005f) { shownMorph = proc.morphNow.load(); repaint (rMorphBar.expanded (4, 20)); }
+    if (page == 3 && std::abs (proc.morphNow.load() - shownMorph) > 0.005f) { shownMorph = proc.morphNow.load(); repaint (rMorphBar.expanded (4, 20)); }
     scope.refresh();
     presetBar.sync();
     const bool on = proc.apvts.getRawParameterValue ("arp_on")->load() > 0.5f;
     grid.setPlayingStep (on ? proc.arp.currentStep.load() : -1);
     const juce::String t = juce::String (juce::roundToInt (proc.tempo.load())) + " BPM" + (proc.hostTempo.load() ? "  (from your DAW)" : "  (TEMPO knob)");
     if (tempoLabel.getText() != t) tempoLabel.setText (t, juce::dontSendNotification);
-    if (page <= 2) grid.repaint();
+    if (page <= 3) grid.repaint();
 }
 
 void MisterArpEditor::paint (juce::Graphics& g)
@@ -505,6 +512,22 @@ void MisterArpEditor::paint (juce::Graphics& g)
         g.drawText ("STYLE", chunkStyle.getX(), chunkStyle.getY() - 13, chunkStyle.getWidth(), 12, juce::Justification::centredLeft);
     }
     else if (page == 2)
+    {
+        tui::paintSection (g, rVoice, "VOICING + OCTAVES", Col::cyan);
+        tui::paintSection (g, rEvolve, "EVOLVE + FLIP", Col::pink);
+        tui::paintSection (g, rVaryInfo, "MORE VARIETY", Col::amber);
+        tui::paintSection (g, rGrid, "STEPS", Col::pink);
+        g.setColour (Col::dim); g.setFont (neon::font (10.5f, "Demi Bold"));
+        g.drawText ("CHORD VOICING", voicing.getX(), voicing.getY() - 13, voicing.getWidth(), 12, juce::Justification::centredLeft);
+        g.drawText ("OCTAVE ORDER", octOrder.getX(), octOrder.getY() - 13, octOrder.getWidth(), 12, juce::Justification::centredLeft);
+        g.drawText ("DIRECTION FLIP", flipDir.getX(), flipDir.getY() - 13, flipDir.getWidth(), 12, juce::Justification::centredLeft);
+        g.setColour (Col::text.withAlpha (0.8f)); g.setFont (neon::font (11.5f, "Regular"));
+        g.drawFittedText ("22 arp modes on the ARP page (6 new in 2.1: Thirds, Spiral, Shuffle, Octaves, Pyramid, Trill).\n"
+                          "VOICING reshapes chord hits, OCTAVE ORDER rearranges a 2-4 octave run, FLIP reverses the run every few bars, "
+                          "EVOLVE lets the order drift. Combine them with CHUNK, EUCLID and OCT JUMP.",
+                          rVaryInfo.reduced (14, 30), juce::Justification::topLeft, 6);
+    }
+    else if (page == 3)
     {
         tui::paintSection (g, rMorph, "MORPH  -  the sound drifts over the bars", Col::amber);
         tui::paintSection (g, rGrid, "STEPS", Col::pink);
@@ -563,7 +586,7 @@ void MisterArpEditor::resized()
     // MORPH page: the morph, then the steps
     rMorph = b.withHeight (150);
     rMorphGrid = b.withTrimmedTop (150 + 8);
-    rGrid = page == 2 ? rMorphGrid : page == 1 ? rChunkGrid : rArpGrid;
+    rGrid = page == 3 ? rMorphGrid : (page == 1 || page == 2) ? rChunkGrid : rArpGrid;
     {
         auto a = rMorph.reduced (8, 6); a.removeFromTop (24);
         auto combos = a.removeFromLeft (130).withSizeKeepingCentre (130, 60);
@@ -574,6 +597,18 @@ void MisterArpEditor::resized()
         a.removeFromRight (8);
         const int w = a.getWidth() / (int) morphKnobs.size();
         for (auto* kn : morphKnobs) kn->setBounds (a.removeFromLeft (w).withSizeKeepingCentre (juce::jmin (w - 6, 100), a.getHeight()));
+    }
+    {   // VARY page
+        auto strip = b.withHeight (150);
+        rVoice = strip.removeFromLeft (390); strip.removeFromLeft (8);
+        rEvolve = strip.removeFromLeft (330); strip.removeFromLeft (8);
+        rVaryInfo = strip;
+        auto a = rVoice.reduced (8, 4); a.removeFromTop (24);
+        auto cb = a.removeFromLeft (170).withSizeKeepingCentre (170, 78);
+        voicing.setBounds (cb.removeFromTop (28)); cb.removeFromTop (22); octOrder.setBounds (cb.removeFromTop (28));
+        auto e = rEvolve.reduced (8, 4); e.removeFromTop (24);
+        varyKnobs[0]->setBounds (e.removeFromLeft (110));
+        flipDir.setBounds (e.removeFromLeft (150).withSizeKeepingCentre (150, 28).translated (0, 6));
     }
     {   // CHUNK page
         auto strip = b.withHeight (150);

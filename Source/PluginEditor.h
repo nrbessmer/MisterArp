@@ -85,8 +85,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void timerCallback() override;   // public so tests / the video renderer can drive it
-    void showPage (int page);   // 0 ARP, 1 CHUNK, 2 MORPH, 3.. the sound pages (OSC, FILTER, MOD, FX)
-    static constexpr int numPages = 7;
+    void showPage (int page);   // 0 ARP, 1 CHUNK, 2 VARY, 3 MORPH, 4.. the sound pages (OSC, FILTER, MOD, FX)
+    static constexpr int numPages = 8;
     void openBrowser (bool open);   // the preset chooser (for the screenshot tool too)
 
     MisterArpProcessor& proc;
@@ -98,11 +98,11 @@ public:
     tui::Scope scope;
     juce::OwnedArray<juce::TextButton> pageTabs;
     tui::Toggle arpOn, latch, proMaster;
-    tui::Choice mode, rate, key, scale, bars, morphBars, morphCurve, chunkStyle, pumpRate, pumpCurve;
+    tui::Choice mode, rate, key, scale, bars, morphBars, morphCurve, chunkStyle, pumpRate, pumpCurve, voicing, octOrder, flipDir;
     std::vector<tui::Knob*> morphKnobs;
     std::vector<std::unique_ptr<tui::Knob>> knobs;
     tui::Knob *oct = nullptr, *gate = nullptr, *swing = nullptr, *numSteps = nullptr, *velKeys = nullptr, *bpm = nullptr;
-    std::vector<tui::Knob*> quick, chunkKnobs, pumpKnobs;
+    std::vector<tui::Knob*> quick, chunkKnobs, pumpKnobs, varyKnobs;
     marpui::StepGrid grid;
     marpui::DragMidi dragMidi;
     juce::Label status, tempoLabel;
@@ -110,7 +110,7 @@ public:
     juce::MidiKeyboardComponent keyboard;
     juce::TooltipWindow tooltips { this, 500 };
     int page = 0;
-    juce::Rectangle<int> rPattern, rScale, rQuick, rGrid, rTop, rMorph, rMorphBar, rArpGrid, rMorphGrid, rStyle, rGen, rPump, rChunkGrid;
+    juce::Rectangle<int> rPattern, rScale, rQuick, rGrid, rTop, rMorph, rMorphBar, rArpGrid, rMorphGrid, rStyle, rGen, rPump, rChunkGrid, rVoice, rEvolve, rVaryInfo, rVaryGrid;
     float shownMorph = -2.0f;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MisterArpEditor)
 };

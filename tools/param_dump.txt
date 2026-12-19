@@ -70,7 +70,7 @@ glue|float|0;1;float
 punch|float|0;1;float
 golden|bool|
 arp_on|bool|
-arp_mode|choice|Up;Down;Up/Down;Down/Up;As Played;Random;Chord;Converge;Diverge;Pinky;Thumb;Stairs;Hop;Weave;Roll;Cascade
+arp_mode|choice|Up;Down;Up/Down;Down/Up;As Played;Random;Chord;Converge;Diverge;Pinky;Thumb;Stairs;Hop;Weave;Roll;Cascade;Thirds;Spiral;Shuffle;Octaves;Pyramid;Trill
 arp_rate|choice|1/32;1/16T;1/16;1/16D;1/8T;1/8;1/8D;1/4T;1/4
 arp_oct|float|1;4;int
 arp_gate|float|0.05;1.5;float
@@ -104,4 +104,8 @@ pump_curve|choice|Snap;Pump;Breathe
 vowel_mix|float|0;1;float
 vowel_pos|float|0;1;float
 vowel_scan|float|0;1;float
+arp_voicing|choice|Close;Drop 2;Spread;Shell;Rolling
+arp_octmode|choice|Stack;Per Note;Rotate;Pedal
+arp_mutate|float|0;1;float
+arp_flip|choice|Off;1 bar;2 bars;4 bars
 pro_master|bool|

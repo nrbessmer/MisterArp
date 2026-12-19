@@ -77,6 +77,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout MisterArpProcessor::createLa
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "vowel_pos", 3 }, "Vowel", NormalisableRange<float> (0.0f, 1.0f), 0.0f,
                                                   AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { static const char* n[] = { "A", "E", "I", "O", "U" }; return String (n[juce::jlimit (0, 4, roundToInt (v * 4.0f))]) + "  " + String (roundToInt (v * 100.0f)) + "%"; })));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "vowel_scan", 3 }, "Vowel Scan", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    // 2.1 VARY: neutral at their defaults, so presets and songs from before play as they did
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "arp_voicing", 4 }, "Chord Voicing", marp::voicingNames(), 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "arp_octmode", 4 }, "Octave Order", marp::octModeNames(), 0));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "arp_mutate", 4 }, "Evolve", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "arp_flip", 4 }, "Direction Flip", marp::flipNames(), 0));
     // PRO MASTER: warmth in the lows, glue and a level-matched preset (on in a new instance; songs saved before 2.0 load with it off)
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "pro_master", 3 }, "Pro Master", true));
     return l;
@@ -100,6 +105,8 @@ MisterArpProcessor::MisterArpProcessor()
     pChunk = apvts.getRawParameterValue ("arp_chunk"); pStrum = apvts.getRawParameterValue ("arp_strum"); pAccent = apvts.getRawParameterValue ("arp_accent");
     pHuman = apvts.getRawParameterValue ("arp_human"); pStutter = apvts.getRawParameterValue ("arp_stutter"); pJump = apvts.getRawParameterValue ("arp_jump");
     pEuclid = apvts.getRawParameterValue ("arp_euclid"); pRotate = apvts.getRawParameterValue ("arp_rotate");
+    pVoicing = apvts.getRawParameterValue ("arp_voicing"); pOctMode = apvts.getRawParameterValue ("arp_octmode");
+    pMutate = apvts.getRawParameterValue ("arp_mutate"); pFlip = apvts.getRawParameterValue ("arp_flip");
     pPumpDepth = apvts.getRawParameterValue ("pump_depth"); pPumpRate = apvts.getRawParameterValue ("pump_rate"); pPumpCurve = apvts.getRawParameterValue ("pump_curve");
     pVowelMix = apvts.getRawParameterValue ("vowel_mix"); pVowelPos = apvts.getRawParameterValue ("vowel_pos"); pVowelScan = apvts.getRawParameterValue ("vowel_scan");
     pPro = apvts.getRawParameterValue ("pro_master");
@@ -133,6 +140,7 @@ marp::Settings MisterArpProcessor::currentSettings() const
     s.key = (int) pKey->load(); s.scale = (int) pScale->load(); s.velFromKeys = pVelKeys->load();
     s.chunk = (int) pChunk->load(); s.strum = pStrum->load(); s.accent = pAccent->load(); s.human = pHuman->load();
     s.stutter = pStutter->load(); s.jump = pJump->load(); s.euclid = (int) pEuclid->load(); s.rotate = (int) pRotate->load();
+    s.voicing = (int) pVoicing->load(); s.octMode = (int) pOctMode->load(); s.mutate = pMutate->load(); s.flip = (int) pFlip->load();
     for (int i = 0; i < marp::kMaxSteps; ++i) s.steps[(size_t) i] = getStep (i);
     return s;
 }

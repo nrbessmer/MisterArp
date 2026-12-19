@@ -22,9 +22,9 @@ namespace MACatalog
             { "Techno & Rave",           { "Warehouse & Rave", "Melodic Techno", "SQ Techno Morphing", "Gritty & Driving", "Deep Impact", "Dub & Minimal" } },
             { "Trance & Psy",            { "Trance", "Psy" } },
             { "Breaks, Bass & Beats",    { "Breaks & DnB", "Trap & Halftime", "Reggaeton & Latin", "Pop & Future Bass" } },
-            { "Chords & Stabs",          { "Chords & Stabs" } },
+            { "Chords & Stabs",          { "Chords & Stabs", "Voicing Lab" } },
             { "Retro, Ambient & Film",   { "Synthwave & Retro", "Melodic & Ambient", "Cinematic" } },
-            { "Experimental",            { "Generative", "Odd Modes", "Experimental" } },
+            { "Experimental",            { "Generative", "Odd Modes", "New Modes", "Evolving Arps", "Experimental" } },
         };
         return f;
     }

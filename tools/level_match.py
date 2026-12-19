@@ -20,7 +20,9 @@ if mode == "bake":
     except Exception: pass
     first_new = 104
     n = 0
+    only = set(open(sys.argv[3]).read().split('\n')) if len(sys.argv) > 3 else None   # optional: bake only the presets named in this file (one per line)
     for r in rows[first_new:]:
+        if only is not None and r["name"] not in only: continue
         g = trim(r, TARGET_OFF, -0.5)
         v = round(max(-24.0, min(6.0, vols.get(r["name"], -6.0) + g)), 1)
         vols[r["name"]] = v; n += 1

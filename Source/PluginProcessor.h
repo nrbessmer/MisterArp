@@ -69,7 +69,7 @@ public:
 private:
     void applyMorph (tsyn::Params&, tsyn::FxParams&, bool playing, double ppq, double bpm, int n);
     std::atomic<float>* pChunk = nullptr, * pStrum = nullptr, * pAccent = nullptr, * pHuman = nullptr, * pStutter = nullptr, * pJump = nullptr,
-                      * pEuclid = nullptr, * pRotate = nullptr, * pPumpDepth = nullptr, * pPumpRate = nullptr, * pPumpCurve = nullptr,
+                      * pEuclid = nullptr, * pRotate = nullptr, * pVoicing = nullptr, * pOctMode = nullptr, * pMutate = nullptr, * pFlip = nullptr, * pPumpDepth = nullptr, * pPumpRate = nullptr, * pPumpCurve = nullptr,
                       * pVowelMix = nullptr, * pVowelPos = nullptr, * pVowelScan = nullptr, * pPro = nullptr;
     double clockBeat = 0.0, pumpFreeBeat = 0.0; float pumpGain = 1.0f;
     std::atomic<float>* pMorphBars = nullptr, * pMorphCurve = nullptr, * pMorphCut = nullptr, * pMorphReso = nullptr,

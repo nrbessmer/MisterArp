@@ -3,7 +3,7 @@
     Mister Arp - Arp.h
     (c)(p) 2026 Tully EDM Vibe
 
-    Arpeggiator: 11 modes, 1-4 octaves, note values 1/32..1/4 (dotted, triplet),
+    Arpeggiator: 22 modes, 1-4 octaves, note values 1/32..1/4 (dotted, triplet),
     swing, gate, latch, a 16-step pattern (on/off, velocity, ratchet 1-4,
     probability, transpose, tie) and scale quantising. The same step generator
     drives live playback and the MIDI export, so the dragged MIDI matches what
@@ -24,11 +24,13 @@ namespace marp
 
     // the first 11 are the original modes (saved songs and presets use them by name or number); new ones are appended
     enum Mode { Up = 0, Down, UpDown, DownUp, AsPlayed, Random, Chord, Converge, Diverge, PinkyUp, ThumbUp,
-                Stairs, Hop, Weave, Roll, Cascade, kNumModes };
+                Stairs, Hop, Weave, Roll, Cascade,
+                Thirds, Spiral, Shuffle, Octaves, Pyramid, Trill, kNumModes };
     inline const juce::StringArray& modeNames()
     {
         static const juce::StringArray n { "Up", "Down", "Up/Down", "Down/Up", "As Played", "Random", "Chord", "Converge", "Diverge", "Pinky", "Thumb",
-                                                 "Stairs", "Hop", "Weave", "Roll", "Cascade" };
+                                                 "Stairs", "Hop", "Weave", "Roll", "Cascade",
+                                                 "Thirds", "Spiral", "Shuffle", "Octaves", "Pyramid", "Trill" };
         return n;
     }
 
@@ -84,6 +86,13 @@ namespace marp
         return n;
     }
 
+    // 2.1: how a chord hit is voiced, how the octaves are arranged, and how often the direction flips
+    enum Voicing { VoiceClose = 0, VoiceDrop2, VoiceSpread, VoiceShell, VoiceRolling, kNumVoicings };
+    inline const juce::StringArray& voicingNames() { static const juce::StringArray n { "Close", "Drop 2", "Spread", "Shell", "Rolling" }; return n; }
+    enum OctMode { OctStack = 0, OctPerNote, OctRotate, OctPedal, kNumOctModes };
+    inline const juce::StringArray& octModeNames() { static const juce::StringArray n { "Stack", "Per Note", "Rotate", "Pedal" }; return n; }
+    inline const juce::StringArray& flipNames() { static const juce::StringArray n { "Off", "1 bar", "2 bars", "4 bars" }; return n; }
+
     struct Step
     {
         bool  on = true;
@@ -116,6 +125,11 @@ namespace marp
         float  jump = 0.0f;       // 0..1 chance that a note jumps an octave
         int    euclid = 0;        // 0 = off, 1..16 hits spread evenly over the steps
         int    rotate = 0;        // 0..15 turns the euclid pattern
+        // 2.1 additions - neutral at their defaults
+        int    voicing = VoiceClose;  // how a chord hit is spread
+        int    octMode = OctStack;    // how the octaves are arranged
+        float  mutate = 0.0f;         // 0..1 the note order slowly rearranges itself while it plays
+        int    flip = 0;              // 0 off, 1..3 the direction reverses every 1 / 2 / 4 bars
         std::array<Step, kMaxSteps> steps {};
     };
 
@@ -141,8 +155,33 @@ namespace marp
             for (auto& h : sorted) chord.push_back ({ h.note, h.vel, 0 });
 
             std::vector<HeldNote> asc;
-            for (int o = 0; o < juce::jlimit (1, 4, s.octaves); ++o)
-                for (auto& h : (s.mode == AsPlayed ? played : sorted)) asc.push_back ({ h.note + 12 * o, h.vel, 0 });
+            {
+                const auto& base = s.mode == AsPlayed ? played : sorted;
+                const int octs = juce::jlimit (1, 4, s.octaves);
+                const int nb = (int) base.size();
+                switch (s.octMode)
+                {
+                    case OctPerNote:   // every note through all its octaves before the next note
+                        for (auto& h : base) for (int o = 0; o < octs; ++o) asc.push_back ({ h.note + 12 * o, h.vel, 0 });
+                        break;
+                    case OctRotate:    // each pass the octaves rotate between the notes: the line jumps around
+                        for (int p = 0; p < octs; ++p) for (int i = 0; i < nb; ++i) asc.push_back ({ base[(size_t) i].note + 12 * ((i + p) % octs), base[(size_t) i].vel, 0 });
+                        break;
+                    case OctPedal:     // the lowest note between every other note
+                        for (int o = 0; o < octs; ++o)
+                            for (int i = 0; i < nb; ++i)
+                            {
+                                if (nb > 1 && o == 0 && i == 0) continue;
+                                if (nb > 1) asc.push_back ({ sorted.front().note, sorted.front().vel, 0 });
+                                asc.push_back ({ base[(size_t) i].note + 12 * o, base[(size_t) i].vel, 0 });
+                            }
+                        if (asc.empty()) asc.push_back ({ sorted.front().note, sorted.front().vel, 0 });
+                        break;
+                    case OctStack: default:
+                        for (int o = 0; o < octs; ++o) for (auto& h : base) asc.push_back ({ h.note + 12 * o, h.vel, 0 });
+                        break;
+                }
+            }
 
             const int n = (int) asc.size();
             switch (s.mode)
@@ -195,6 +234,34 @@ namespace marp
                 case Cascade:     // runs of three that fall, each one starting a step higher: 3 2 1  4 3 2  5 4 3 ...
                     if (n < 3) seq.assign (asc.rbegin(), asc.rend());
                     else for (int i = 0; i + 2 < n; ++i) for (int j = 2; j >= 0; --j) seq.push_back (asc[(size_t) (i + j)]);
+                    break;
+                case Thirds:      // every note, then the one two above it (wrapping): 1 3  2 4  3 1 ...
+                    if (n < 3) seq = asc;
+                    else for (int i = 0; i < n; ++i) { seq.push_back (asc[(size_t) i]); seq.push_back (asc[(size_t) ((i + 2) % n)]); }
+                    break;
+                case Spiral:      // from the middle outward, up and down in turns
+                {
+                    const int mid = (n - 1) / 2;
+                    seq.push_back (asc[(size_t) mid]);
+                    for (int d = 1; d < n; ++d) { if (mid + d < n) seq.push_back (asc[(size_t) (mid + d)]); if (mid - d >= 0) seq.push_back (asc[(size_t) (mid - d)]); }
+                    break;
+                }
+                case Shuffle:     // a fixed scramble: the same odd order every bar (unlike Random)
+                {
+                    seq = asc;
+                    juce::Random r ((juce::int64) (0x51ff + n * 7919));
+                    for (int i = n - 1; i > 0; --i) std::swap (seq[(size_t) i], seq[(size_t) r.nextInt (i + 1)]);
+                    break;
+                }
+                case Octaves:     // every note followed by the same note an octave up
+                    for (int i = 0; i < n; ++i) { seq.push_back (asc[(size_t) i]); auto u = asc[(size_t) i]; u.note += 12; seq.push_back (u); }
+                    break;
+                case Pyramid:     // 1  1 2  1 2 3  1 2 3 4 ...: the run grows
+                    for (int len = 1; len <= n; ++len) for (int j = 0; j < len; ++j) seq.push_back (asc[(size_t) j]);
+                    break;
+                case Trill:       // two neighbours alternating, climbing: 1 2 1 2  2 3 2 3 ...
+                    if (n < 2) seq = asc;
+                    else for (int i = 0; i < n - 1; ++i) for (int j = 0; j < 2; ++j) { seq.push_back (asc[(size_t) i]); seq.push_back (asc[(size_t) i + 1]); }
                     break;
                 case Up: case AsPlayed: case Random: case Chord: default: seq = asc; break;
             }
@@ -287,7 +354,12 @@ namespace marp
             HeldNote arpNote { 60, 0.8f, 0 };
             if (usesArp)
             {
-                arpNote = s.mode == Random ? seq[(size_t) rng.nextInt ((int) seq.size())] : seq[(size_t) (noteIndex % (int) seq.size())];
+                const int sn = (int) seq.size();
+                if (s.mutate > 0.0f && s.mode != Random && sn > 1 && rng.nextFloat() < s.mutate * 0.35f)   // the order slowly rearranges itself
+                    std::swap (seq[(size_t) (noteIndex % sn)], seq[(size_t) rng.nextInt (sn)]);
+                int pick = noteIndex % sn;
+                if (s.flip > 0 && ((juce::int64) std::floor ((double) k * s.stepBeats / (4.0 * (double) (1 << (s.flip - 1))))) % 2 == 1) pick = sn - 1 - pick;
+                arpNote = s.mode == Random ? seq[(size_t) rng.nextInt ((int) seq.size())] : seq[(size_t) pick];
                 if (s.jump > 0.0f && rng.nextFloat() < s.jump * 0.5f) arpNote.note += rng.nextBool() ? 12 : -12;
             }
             switch (role)
@@ -296,6 +368,7 @@ namespace marp
                 {
                     const int oct = (int) (counter % juce::jlimit (1, 4, s.octaves));
                     for (auto h : chord) { h.note += 12 * oct; voicing.push_back (h); }
+                    shapeChord (voicing, s.voicing, counter);
                     break;
                 }
                 case RoleBass:   { auto h = chord.front(); h.note -= 12; voicing.push_back (h); break; }
@@ -326,6 +399,22 @@ namespace marp
             if (usesArp) noteIndex = (noteIndex + 1) % (int) seq.size();
             ++counter;
             return si;
+        }
+
+        // 2.1 chord voicings (a chord hit only): neutral at Close
+        static void shapeChord (std::vector<HeldNote>& v, int voicing, juce::int64 counter)
+        {
+            const int n = (int) v.size();
+            if (voicing == VoiceClose || n < 2) return;
+            switch (voicing)
+            {
+                case VoiceDrop2:   if (n >= 3) v[(size_t) (n - 2)].note -= 12; else v.front().note -= 12; break;
+                case VoiceSpread:  for (int i = 1; i < n; i += 2) v[(size_t) i].note += 12; break;
+                case VoiceShell:   if (n >= 4) v.erase (v.begin() + 2, v.end() - 1); break;   // lowest, second, top: root + 3rd + 7th
+                case VoiceRolling: { const int inv = (int) (counter % n); for (int i = 0; i < inv; ++i) v[(size_t) i].note += 12; break; }
+                default: break;
+            }
+            std::sort (v.begin(), v.end(), [] (auto& a, auto& b) { return a.note < b.note; });
         }
 
         // Euclidean spread: `hits` evenly over `n` steps, turned by `rot`
@@ -401,13 +490,13 @@ namespace marp
             }
             if (! latch && ! latched.empty()) { latched.clear(); changed = true; }
             const auto& active = latch ? latched : held;
-            if (changed || lastLatch != latch || lastMode != s.mode || lastOct != s.octaves)
+            if (changed || lastLatch != latch || lastMode != s.mode || lastOct != s.octaves || lastOctMode != s.octMode)
             {
                 const bool wasEmpty = ! gen.hasNotes();
                 gen.setNotes (active, s);
                 if (wasEmpty && gen.hasNotes() && ! hostPlaying)   // free run: step 0 lands exactly on the key press
                 { beat0 = -juce::jmax (0, firstOnAt) * beatsPerSample; freeBeat = beat0; nextK = -1; }
-                lastLatch = latch; lastMode = s.mode; lastOct = s.octaves;
+                lastLatch = latch; lastMode = s.mode; lastOct = s.octaves; lastOctMode = s.octMode;
             }
             if (active.empty() && gen.hasNotes()) gen.setNotes (active, s);
 
@@ -482,7 +571,7 @@ namespace marp
         juce::int64 lastStep = -1, nextK = -1;
         int orderCounter = 0;
         bool anyPhysical = false, wasHostPlaying = false, lastLatch = false;
-        int lastMode = -1, lastOct = -1;
+        int lastMode = -1, lastOct = -1, lastOctMode = -1;
     };
 
     //==========================================================================

@@ -45,7 +45,7 @@ for p in mapreset.ALL:
     if not 1 <= len(toks) <= 16: err(p, "steps count %d" % len(toks))
     for t in toks:
         if not re.fullmatch(r"[Xxo._](?:r[1-4]|p\d{1,3}|[+-]\d{1,2}|v\d{1,3}|g[0-7]|R[0-7]|s[0-3]|_)*", t): err(p, "bad step token " + t)
-    if CATS and p["cat"] not in CATS and p["cat"] not in ("Melodic Techno", "Trance", "Psy", "Breaks & DnB", "Cinematic", "Synthwave & Retro", "Melodic & Ambient"):
+    if CATS and p["cat"] not in CATS and p["cat"] not in ("Melodic Techno", "Trance", "Psy", "Breaks & DnB", "Cinematic", "Synthwave & Retro", "Melodic & Ambient", "New Modes", "Evolving Arps", "Voicing Lab"):
         err(p, "unknown category " + p["cat"])
     if len(p["tip"]) > 120: err(p, "tip too long (%d)" % len(p["tip"]))
 print("%d presets checked, %d problems" % (len(mapreset.ALL), bad))

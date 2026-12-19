@@ -40,3 +40,17 @@ The "pro_master" and "volume" parameters are NOT set by presets (volume is set b
 
 Validate: `python3 -I tools/lint_presets.py tools/presets_<yours>.py` from /Volumes/Rocket_XTRM/Projects/MisterArp until it prints 0 problems.
 You cannot listen; reason from the parameters. Do NOT build, do not touch Source/, do not run git. Write only your own tools/presets_*.py file.
+
+
+## 2.1 additions (new in this round - all neutral at their defaults)
+- arp_mode now also: Thirds (each note, then the note two above it, wrapping: 1 3, 2 4, 3 1 ...), Spiral (from the middle note outward, up and down in turns),
+  Shuffle (a FIXED scramble of the notes, the same odd order every bar - unlike Random), Octaves (every note followed by its octave), Pyramid (1, 1 2, 1 2 3 ... a growing run),
+  Trill (two neighbouring notes alternating, climbing: 1 2 1 2, 2 3 2 3 ...). Best with 3-4 held notes; 2 octaves makes Spiral / Pyramid / Shuffle much longer and richer.
+- arp_voicing (how a CHORD HIT is spread; only affects steps that play the whole chord: arp_mode=Chord or a chunk style / step voice that plays chords):
+  Close (as held) | Drop_2 (2nd note from the top an octave down: warm, jazzy) | Spread (every other note up an octave: wide, pad-like) | Shell (root + third + top only: open, modern) |
+  Rolling (a different inversion on every hit: the chord climbs and turns over).
+- arp_octmode (only matters when arp_oct is 2-4): Stack (one octave after the other, the old way) | Per_Note (each note through all its octaves before the next) |
+  Rotate (the octave shifts from note to note, so the line jumps around) | Pedal (the lowest note between every other note: a pedal-tone arp, great with arp_oct=2).
+- arp_mutate 0..1 ("EVOLVE"): the note ORDER slowly rearranges itself while it plays (0.1-0.3 = a gentle drift, 0.6+ = it wanders far). Great for generative / ambient / psy. Not used with Random.
+- arp_flip (Off | 1_bar | 2_bars | 4_bars): the run reverses direction every 1/2/4 bars (climbs for a while, then falls). Great in trance, ambient, cinematic.
+Use them together with the 2.0 features (chunk styles, euclid, stutter, jump, pump, vowel, morph). Each preset should still have its own rhythm, sound and character.

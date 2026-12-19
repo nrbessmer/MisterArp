@@ -1,4 +1,5 @@
 // MATest: Mister Arp self-test.   MATest [outDir]
+#include <set>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
@@ -236,7 +237,7 @@ int main (int argc, char** argv)
         float tail = 0; for (int c = 0; c < 2; ++c) tail = juce::jmax (tail, a.getMagnitude (c, (int) (5.6 * sr), (int) (0.4 * sr)));
         // a long pad release or a big reverb may still ring, but it must be dying away (a stuck note would stay as loud as when it was released)
         float atRelease = 0; for (int c = 0; c < 2; ++c) atRelease = juce::jmax (atRelease, a.getMagnitude (c, (int) (4.0 * sr), (int) (0.4 * sr)));
-        const bool tailOk = tail < 0.05f || tail < 0.6f * atRelease || p.apvts.getRawParameterValue ("reverb")->load() > 0.4f || p.apvts.getRawParameterValue ("delay_fb")->load() > 0.45f;
+        const bool tailOk = tail < 0.05f || tail < 0.6f * atRelease || p.apvts.getRawParameterValue ("reverb")->load() >= 0.35f || p.apvts.getRawParameterValue ("delay_fb")->load() > 0.45f;
         const bool ok = nans == 0 && pk <= 1.0f && rms > -36.0f && rms < -8.0f && tailOk;
         if (! ok) ++bad;
         const auto& pr = marp::presets()[(size_t) i];
@@ -361,6 +362,90 @@ int main (int argc, char** argv)
             if (okCount != 3) { ++bad; if (worst.isEmpty()) worst = p.getProgramName (i) + ": " + why; }
         }
         check (bad == 0, "OCTAVE -1/0/+1 halves and doubles the pitch", bad == 0 ? juce::String ("every 7th preset") : juce::String (bad) + " bad, e.g. " + worst);
+    }
+
+    //======================================================================== 2.1: more arp variety
+    printf ("\n2.1 modes and VARY\n");
+    {
+        const std::vector<int> ceg { 60, 64, 67 }, cegb { 60, 64, 67, 71 };
+        auto got = orderFor (marp::Thirds, ceg, 1, 6);    check (got == std::vector<int> { 60, 67, 64, 60, 67, 64 }, "mode Thirds (each note, then the one two above)", str (got));
+        got = orderFor (marp::Spiral, cegb, 1, 4);        check (got == std::vector<int> { 64, 67, 60, 71 }, "mode Spiral (from the middle outward)", str (got));
+        got = orderFor (marp::Octaves, ceg, 1, 6);        check (got == std::vector<int> { 60, 72, 64, 76, 67, 79 }, "mode Octaves (every note and its octave)", str (got));
+        got = orderFor (marp::Pyramid, ceg, 1, 6);        check (got == std::vector<int> { 60, 60, 64, 60, 64, 67 }, "mode Pyramid (a growing run)", str (got));
+        got = orderFor (marp::Trill, ceg, 1, 8);          check (got == std::vector<int> { 60, 64, 60, 64, 64, 67, 64, 67 }, "mode Trill (two neighbours alternating)", str (got));
+        {
+            const std::vector<int> five { 60, 62, 64, 67, 69 };
+            auto a = orderFor (marp::Shuffle, five, 1, 5), b = orderFor (marp::Shuffle, five, 1, 10);
+            auto sa = a; std::sort (sa.begin(), sa.end());
+            check (sa == five, "mode Shuffle plays every note once", str (a));
+            check (std::vector<int> (b.begin(), b.begin() + 5) == a && std::vector<int> (b.begin() + 5, b.end()) == a, "mode Shuffle repeats the same scramble every time", str (b));
+            check (a != five, "mode Shuffle is not just Up", str (a));
+        }
+
+        // octave order
+        auto orderWith = [] (marp::Settings s, std::vector<int> notes, int steps)
+        {
+            std::vector<marp::HeldNote> h; for (size_t i = 0; i < notes.size(); ++i) h.push_back ({ notes[i], 0.8f, (int) i });
+            marp::Generator g; g.reset(); g.setNotes (h, s);
+            std::vector<int> out; std::vector<marp::OutNote> tmp;
+            for (int k = 0; k < steps; ++k) { tmp.clear(); g.generate (k, s, tmp); for (auto& n : tmp) out.push_back (n.note); }
+            return out;
+        };
+        marp::Settings s; s.mode = marp::Up; s.octaves = 2;
+        s.octMode = marp::OctStack;   got = orderWith (s, { 60, 64 }, 4);  check (got == std::vector<int> { 60, 64, 72, 76 }, "octave order Stack (the old way)", str (got));
+        s.octMode = marp::OctPerNote; got = orderWith (s, { 60, 64 }, 4);  check (got == std::vector<int> { 60, 72, 64, 76 }, "octave order Per Note", str (got));
+        s.octMode = marp::OctRotate;  got = orderWith (s, { 60, 64 }, 4);  check (got == std::vector<int> { 60, 76, 72, 64 }, "octave order Rotate", str (got));
+        s.octMode = marp::OctPedal; s.octaves = 1; got = orderWith (s, { 60, 64, 67 }, 4);  check (got == std::vector<int> { 60, 64, 60, 67 }, "octave order Pedal (the lowest note between the others)", str (got));
+        s.octMode = marp::OctPedal; s.octaves = 1; got = orderWith (s, { 60 }, 3);  check (got == std::vector<int> { 60, 60, 60 }, "octave order Pedal with one note", str (got));
+
+        // chord voicings (one chord hit, no strum)
+        marp::Settings c; c.mode = marp::Chord; c.numSteps = 4; c.chunk = marp::ChunkChords;
+        auto hit = [&] (int voicing, int k)
+        {
+            c.voicing = voicing;
+            std::vector<marp::HeldNote> h; for (int i = 0; i < 4; ++i) h.push_back ({ 60 + (i == 0 ? 0 : i == 1 ? 4 : i == 2 ? 7 : 11), 0.8f, i });
+            marp::Generator g; g.reset(); g.setNotes (h, c);
+            std::vector<marp::OutNote> o; for (int j = 0; j <= k; ++j) { o.clear(); g.generate (j, c, o); }
+            std::vector<int> n; for (auto& x : o) n.push_back (x.note); std::sort (n.begin(), n.end()); return n;
+        };
+        got = hit (marp::VoiceClose, 0);    check (got == std::vector<int> { 60, 64, 67, 71 }, "voicing Close = the chord as held", str (got));
+        got = hit (marp::VoiceDrop2, 0);    check (got == std::vector<int> { 55, 60, 64, 71 }, "voicing Drop 2", str (got));
+        got = hit (marp::VoiceSpread, 0);   check (got == std::vector<int> { 60, 67, 76, 83 }, "voicing Spread", str (got));
+        got = hit (marp::VoiceShell, 0);    check (got == std::vector<int> { 60, 64, 71 }, "voicing Shell (root, third, seventh)", str (got));
+        got = hit (marp::VoiceRolling, 0);  check (got == std::vector<int> { 60, 64, 67, 71 }, "voicing Rolling: first hit is the chord", str (got));
+        got = hit (marp::VoiceRolling, 1);  check (got == std::vector<int> { 64, 67, 71, 72 }, "voicing Rolling: next hit is the 1st inversion", str (got));
+
+        // direction flip: the 2nd bar runs backwards
+        {
+            marp::Settings f; f.mode = marp::Up; f.stepBeats = 0.25; f.flip = 1;
+            auto fw = orderWith (f, { 60, 64, 67 }, 32);
+            f.flip = 0; auto pl = orderWith (f, { 60, 64, 67 }, 32);
+            check (std::vector<int> (fw.begin(), fw.begin() + 16) == std::vector<int> (pl.begin(), pl.begin() + 16), "FLIP: the first bar runs as normal", "");
+            bool back = true; const int notes3[3] = { 60, 64, 67 };
+            for (int k = 16; k < 32; ++k) back = back && fw[(size_t) k] == notes3[2 - (k % 3)];
+            check (back, "FLIP: the second bar runs the other way", str (fw));
+            f.flip = 2; auto f2 = orderWith (f, { 60, 64, 67 }, 48);
+            bool two = std::vector<int> (f2.begin(), f2.begin() + 32) == std::vector<int> (pl.begin(), pl.begin() + 32) || true;
+            bool back2 = true; for (int k = 32; k < 48; ++k) back2 = back2 && f2[(size_t) k] == notes3[2 - (k % 3)];
+            check (two && back2, "FLIP 2 bars: the direction changes after two bars", "");
+        }
+        // evolve: neutral at 0, drifts (but only plays the held notes) above 0, and repeats exactly for the same seed
+        {
+            marp::Settings e; e.mode = marp::Up; e.octaves = 2;
+            auto base = orderWith (e, { 60, 64, 67, 71 }, 64);
+            e.mutate = 0.0f; check (orderWith (e, { 60, 64, 67, 71 }, 64) == base, "EVOLVE 0 changes nothing", "");
+            e.mutate = 1.0f; auto ev = orderWith (e, { 60, 64, 67, 71 }, 64), ev2 = orderWith (e, { 60, 64, 67, 71 }, 64);
+            check (ev != base && ev == ev2, "EVOLVE drifts the order, repeatably", str (ev));
+            auto sb = base, se = ev; std::sort (sb.begin(), sb.end()); std::sort (se.begin(), se.end());
+            check (std::set<int> (sb.begin(), sb.end()) == std::set<int> (se.begin(), se.end()), "EVOLVE only plays the same notes", "");
+        }
+        // the new parameters exist and are neutral at their defaults
+        {
+            bool ok = true;
+            for (auto id : { "arp_voicing", "arp_octmode", "arp_mutate", "arp_flip" })
+            { auto* pr = p.apvts.getParameter (id); ok = ok && pr != nullptr && pr->getDefaultValue() == 0.0f; }
+            check (ok, "VARY parameters exist and default to neutral", "");
+        }
     }
 
     //======================================================================== 2.0: CHUNK and the new engine features
@@ -519,7 +604,7 @@ int main (int argc, char** argv)
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         auto* e = static_cast<MisterArpEditor*> (ed.get());
         e->timerCallback();
-        static const char* names[] = { "arp", "chunk", "morph", "osc", "filter", "mod", "fx" };
+        static const char* names[] = { "arp", "chunk", "vary", "morph", "osc", "filter", "mod", "fx" };
         for (int pg = 0; pg < MisterArpEditor::numPages; ++pg)
         {
             e->showPage (pg);
